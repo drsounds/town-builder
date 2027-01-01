@@ -1,0 +1,9 @@
+{
+  "id": "walkway",
+  "name": "Path",
+  "version": "1.0.0",
+  "description": "Draws footpaths over grass, and footbridges over water.",
+  "kind": "tool",
+  "order": 50,
+  "shortcut": "Digit5"
+}

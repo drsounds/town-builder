@@ -1,0 +1,9 @@
+{
+  "id": "fly",
+  "name": "Fly",
+  "version": "1.0.0",
+  "description": "Fly through the town without collisions.",
+  "kind": "mode",
+  "order": 30,
+  "shortcut": "KeyN"
+}

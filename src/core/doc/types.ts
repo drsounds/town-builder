@@ -1,0 +1,165 @@
+// The town document: everything that is saved, loaded, undone and exported.
+// Plain JSON, no three.js. Lengths are meters, angles radians, y is up.
+
+export type V2 = [x: number, z: number];
+
+export type RoadType = "street" | "avenue" | "alley" | "road" | "highway";
+export type BridgeStyle = "beam" | "arch" | "suspension";
+
+/**
+ * A street corner, bend or end. `y` is the height of the asphalt and `g` the
+ * height of the ground next to it. They are equal on the ground, `y > g` makes
+ * the street a skyroad and `y < g` puts it in a cutting or a tunnel.
+ */
+export type RoadNode = { id: string; x: number; z: number; y: number; g: number };
+export type RoadEdge = {
+  id: string;
+  a: string;
+  b: string;
+  type: RoadType;
+  bridge?: BridgeStyle;
+};
+
+export type Surface = "grass" | "paving" | "parking" | "sand" | "dirt" | "water";
+/** What fills the enclosure around the point (x, z), and how far it is lifted. */
+export type Fill = { id: string; x: number; z: number; surface: Surface; lift: number };
+
+export type WalkSurface = "paving" | "gravel" | "planks";
+export type Walk = { id: string; points: V2[]; width: number; surface: WalkSurface };
+
+export type Water = {
+  id: string;
+  kind: "area" | "river";
+  points: V2[];
+  /** River width; unused for areas. */
+  width: number;
+  /** How far the surface sits below the lowest bank. */
+  drop: number;
+};
+
+export type PropValue = string | number | boolean;
+export type Transform = {
+  x: number;
+  /** Height above the ground under the object. */
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+};
+
+type ObjectBase = Transform & {
+  id: string;
+  /** Custom id: the node's name in the exported .glb. */
+  name: string;
+  /** Custom properties: glTF extras in the exported .glb. */
+  props: Record<string, PropValue>;
+};
+
+export type BuildingStyle = "brick" | "plaster" | "office" | "glass" | "warehouse" | "house";
+export type RoofType = "flat" | "gable" | "hip";
+export type Building = ObjectBase & {
+  type: "building";
+  style: BuildingStyle;
+  floors: number;
+  roof: RoofType;
+  shop: boolean;
+  color: string;
+  roofColor: string;
+  /** Outline around the object's origin, before rotation. */
+  footprint: V2[];
+};
+export type Scenery = ObjectBase & { type: "scenery"; kind: string };
+export type ShapeKind =
+  "box" | "cylinder" | "cone" | "sphere" | "wedge" | "stairs" | "plane" | "pipe";
+export type Shape = ObjectBase & { type: "shape"; shape: ShapeKind; color: string };
+export type Empty = ObjectBase & { type: "empty" };
+/** Exported as "<name>-spawn". */
+export type Spawn = ObjectBase & { type: "spawn"; spawn: "player" | "car" };
+export type Model = ObjectBase & { type: "model"; asset: string };
+export type TownObject = Building | Scenery | Shape | Empty | Spawn | Model;
+/** An object without its internal id, as tools hand it to addObject(). */
+export type NewObject = TownObject extends infer T
+  ? T extends TownObject
+    ? Omit<T, "id">
+    : never
+  : never;
+
+/** An imported .glb. The bytes live beside the document (lib/assets.ts). */
+export type Asset = { id: string; name: string };
+
+export type TownSettings = {
+  /** 0..24 */
+  timeOfDay: number;
+  traffic: number;
+  driveSide: "right" | "left";
+};
+
+export type TownDoc = {
+  format: "town-builder";
+  version: 1;
+  name: string;
+  nodes: Record<string, RoadNode>;
+  edges: Record<string, RoadEdge>;
+  /** Sculpted ground heights, keyed "i,j" on the TERRAIN_STEP grid. */
+  terrain: Record<string, number>;
+  fills: Fill[];
+  walks: Walk[];
+  waters: Water[];
+  objects: TownObject[];
+  assets: Asset[];
+  settings: TownSettings;
+};
+
+export const TERRAIN_STEP = 8;
+/** Height of the sidewalk above the asphalt. */
+export const CURB = 0.18;
+/** Headroom in tunnels. */
+export const TUNNEL_H = 5;
+/** Deeper than this a street is a covered tunnel, shallower an open cutting. */
+export const PORTAL_DEPTH = 5.2;
+/** Above / below the ground by more than this a street leaves the ground. */
+export const GROUND_TOLERANCE = 0.5;
+
+export type RoadSpec = {
+  label: string;
+  /** Half the asphalt width. */
+  half: number;
+  sidewalk: number;
+  /** Lanes per direction. */
+  lanes: number;
+  /** AI traffic speed, m/s. */
+  speed: number;
+};
+
+export const ROAD_TYPES: Record<RoadType, RoadSpec> = {
+  street: { label: "Street", half: 3.6, sidewalk: 2.6, lanes: 1, speed: 10 },
+  avenue: { label: "Avenue", half: 7, sidewalk: 3.4, lanes: 2, speed: 13 },
+  alley: { label: "Alley", half: 2.8, sidewalk: 1.4, lanes: 1, speed: 6 },
+  road: { label: "Road, no sidewalk", half: 3.8, sidewalk: 0, lanes: 1, speed: 13 },
+  highway: { label: "Highway", half: 7.4, sidewalk: 0, lanes: 2, speed: 20 },
+};
+
+export const emptyTown = (name = "New town"): TownDoc => ({
+  format: "town-builder",
+  version: 1,
+  name,
+  nodes: {},
+  edges: {},
+  terrain: {},
+  fills: [],
+  walks: [],
+  waters: [],
+  objects: [],
+  assets: [],
+  settings: { timeOfDay: 14, traffic: 12, driveSide: "right" },
+});
+
+export const IDENTITY: Transform = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 };
+
+let counter = 0;
+export const newId = (prefix: string) =>
+  `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

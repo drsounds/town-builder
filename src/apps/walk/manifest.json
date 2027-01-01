@@ -1,0 +1,9 @@
+{
+  "id": "walk",
+  "name": "Walk",
+  "version": "1.0.0",
+  "description": "Explore the town on foot, and get into cars.",
+  "kind": "mode",
+  "order": 10,
+  "shortcut": "KeyG"
+}

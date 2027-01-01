@@ -1,0 +1,9 @@
+{
+  "id": "erase",
+  "name": "Erase",
+  "version": "1.0.0",
+  "description": "Removes whatever it touches.",
+  "kind": "tool",
+  "order": 110,
+  "shortcut": "KeyX"
+}

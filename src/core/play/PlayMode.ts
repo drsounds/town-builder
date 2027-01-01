@@ -1,0 +1,328 @@
+import * as THREE from "three";
+import type { TownView } from "../engine/TownView";
+import { toGeometry } from "../engine/materials";
+import { CAR_COLORS, carMesh } from "../geometry/objects";
+import { Store, town, ui, type PlayMode as Mode } from "../store";
+import { Input, touchPad } from "./Input";
+import { Player } from "./Player";
+import { laneStart, Traffic, type Obstacle, type TrafficCar } from "./Traffic";
+import { Vehicle } from "./Vehicle";
+import { World } from "./World";
+
+/** What the on-screen controls show. */
+export const playHud = new Store({ speed: 0, canEnter: false, driving: false });
+
+/** Runs the town: on foot, behind the wheel, or flying through walls. */
+export class PlaySession {
+  private readonly root = new THREE.Group();
+  private readonly world: World;
+  private readonly input = new Input();
+  private readonly player: Player;
+  private readonly traffic: Traffic;
+  /** AI cars and the 3D car each one drives. */
+  private readonly driven = new Map<TrafficCar, Vehicle>();
+  /** Cars without a driver, the player's own among them. */
+  private readonly parked = new Set<Vehicle>();
+  private readonly carGeometry = new Map<string, THREE.BufferGeometry>();
+  private car: Vehicle | null = null;
+  mode: Exclude<Mode, "build">;
+  private camYaw = 0;
+  private camTilt = 0.28;
+  private idleLook = 0;
+  private near = false;
+  private readonly eye = new THREE.Vector3();
+  private fresh = true;
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly view: TownView,
+    mode: Exclude<Mode, "build">,
+    focus: THREE.Vector3,
+  ) {
+    this.mode = mode;
+    const doc = town.get();
+    this.world = new World(view);
+    this.player = new Player(view.materials);
+    this.traffic = new Traffic(view.town.network, doc.settings);
+    this.root.add(this.player.mesh);
+    scene.add(this.root);
+
+    // The player's car: at the nearest car spawn, or in the nearest lane.
+    const spawns = doc.objects.filter((o) => o.type === "spawn");
+    const closest = (kind: string) =>
+      spawns
+        .filter((s) => s.spawn === kind)
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z),
+        )[0];
+    const carSpawn = closest("car");
+    const lane = laneStart(view.town.network, [focus.x, focus.z], doc.settings.driveSide);
+    const own = this.makeCar(CAR_COLORS[0]);
+    if (carSpawn)
+      own.place(
+        carSpawn.x,
+        view.groundAt(carSpawn.x, carSpawn.z) + carSpawn.y + 0.3,
+        carSpawn.z,
+        carSpawn.ry,
+      );
+    else if (lane) own.place(lane.p[0], lane.p[1] + 0.1, lane.p[2], lane.yaw);
+    else own.place(focus.x, view.groundAt(focus.x, focus.z) + 0.3, focus.z, 0);
+    this.parked.add(own);
+
+    const foot = closest("player");
+    if (foot)
+      this.player.place(
+        new THREE.Vector3(foot.x, view.groundAt(foot.x, foot.z) + foot.y, foot.z),
+        foot.ry,
+      );
+    else this.stepOut(own);
+    if (mode === "drive") this.enter(own);
+    this.camYaw = (this.car ?? this.player).yaw;
+    if (mode === "fly") {
+      this.eye.copy(camera.position);
+      const look = camera.getWorldDirection(new THREE.Vector3());
+      this.camYaw = -Math.atan2(look.z, look.x);
+      this.camTilt = -Math.asin(look.y);
+    }
+    this.setTraffic(doc.settings.traffic);
+    this.input.onKey = (code) => {
+      if (code === "KeyE" && this.mode !== "fly") this.useCar();
+      if (code === "KeyV") this.near = !this.near;
+      if (code === "KeyR") this.car?.rescue();
+      if (code === "KeyF")
+        this.setMode(this.mode === "fly" ? (this.car ? "drive" : "walk") : "fly");
+    };
+  }
+
+  private makeCar(color: string) {
+    let g = this.carGeometry.get(color);
+    if (!g) this.carGeometry.set(color, (g = toGeometry(carMesh(color).parts.get("kit")!)));
+    const mesh = new THREE.Mesh(g, this.view.materials.get("kit"));
+    mesh.castShadow = true;
+    this.root.add(mesh);
+    return new Vehicle(mesh);
+  }
+
+  setTraffic(count: number) {
+    this.traffic.populate(count, this.obstacles());
+    for (const [ai, v] of this.driven)
+      if (!this.traffic.cars.includes(ai)) {
+        this.root.remove(v.mesh);
+        this.driven.delete(ai);
+      }
+    for (const ai of this.traffic.cars)
+      if (!this.driven.has(ai))
+        this.driven.set(ai, this.makeCar(CAR_COLORS[1 + (ai.id % (CAR_COLORS.length - 1))]));
+  }
+
+  setMode(mode: Exclude<Mode, "build">) {
+    if (mode === this.mode) return;
+    if (mode === "fly") {
+      this.eye.copy(this.camera.position);
+    } else if (this.mode === "fly") {
+      // Landing from a flight: put the player down where the camera looks.
+      if (!this.car) {
+        const floor =
+          this.world.floor(this.eye.x, this.eye.y, this.eye.z) ??
+          this.world.floor(this.eye.x, 300, this.eye.z);
+        if (floor) this.player.place(floor.point, this.camYaw);
+      }
+      this.camTilt = 0.28;
+      this.fresh = true;
+    }
+    if (mode === "walk" && this.car) this.leave();
+    if (mode === "drive" && !this.car) {
+      const own = [...this.parked][0];
+      if (own) this.enter(own);
+    }
+    this.mode = mode;
+    ui.patch({ mode });
+  }
+
+  /** Gets in the nearest car, whoever drives it, or out of the current one. */
+  useCar = () => {
+    if (this.car) {
+      if (Math.abs(this.car.speed) > 6) return;
+      this.leave();
+      this.mode = "walk";
+    } else {
+      const v = this.reachable();
+      if (!v) return;
+      this.enter(v);
+      this.mode = "drive";
+    }
+    ui.patch({ mode: this.mode });
+  };
+
+  private reachable(): Vehicle | null {
+    let best: Vehicle | null = null;
+    let d = 4;
+    for (const v of [...this.parked, ...this.driven.values()]) {
+      const k = v.position.distanceTo(this.player.position);
+      if (k < d) {
+        d = k;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  private enter(v: Vehicle) {
+    for (const [ai, car] of this.driven)
+      if (car === v) {
+        this.driven.delete(ai);
+        this.traffic.remove(ai);
+        v.place(ai.x, ai.y, ai.z, ai.yaw);
+      }
+    this.parked.delete(v);
+    this.car = v;
+    this.player.mesh.visible = false;
+  }
+
+  private leave() {
+    const v = this.car;
+    if (!v) return;
+    this.car = null;
+    v.speed = 0;
+    this.parked.add(v);
+    this.stepOut(v);
+    this.player.mesh.visible = true;
+  }
+
+  /** Puts the player next to a car, on whichever side has room. */
+  private stepOut(v: Vehicle) {
+    const side = new THREE.Vector3(v.dirZ, 0, -v.dirX);
+    const from = v.position.clone().setY(v.position.y + 0.9);
+    if (this.world.cast(from, side, 1.9)) side.negate();
+    const p = v.position.clone().addScaledVector(side, 1.6);
+    const floor = this.world.floor(p.x, p.y + 1.2, p.z, 6);
+    this.player.place(floor ? floor.point.clone() : p, v.yaw);
+  }
+
+  private obstacles(): Obstacle[] {
+    const out: Obstacle[] = [];
+    for (const v of this.car ? [...this.parked, this.car] : this.parked)
+      out.push({ x: v.position.x, y: v.position.y, z: v.position.z, radius: 1.7 });
+    if (!this.car) {
+      const p = this.player.position;
+      out.push({ x: p.x, y: p.y, z: p.z, radius: 0.5 });
+    }
+    return out;
+  }
+
+  look(dx: number, dy: number) {
+    this.input.look(dx, dy);
+  }
+
+  update(dt: number) {
+    const [lx, ly] = this.input.takeLook();
+    if (lx || ly) this.idleLook = 1.6;
+    else this.idleLook = Math.max(0, this.idleLook - dt);
+    this.camYaw -= lx * 0.0045;
+    const fly = this.mode === "fly";
+    this.camTilt = THREE.MathUtils.clamp(
+      this.camTilt + ly * 0.004,
+      fly || this.near ? -1.45 : -0.35,
+      1.35,
+    );
+
+    this.traffic.step(dt, this.obstacles());
+    for (const [ai, v] of this.driven) {
+      v.position.set(ai.x, ai.y, ai.z);
+      v.yaw = ai.yaw;
+      v.speed = ai.speed;
+      v.tilt(ai.pitch);
+      v.sync();
+    }
+    const cars = [...this.parked, ...this.driven.values()];
+    const { x, y } = this.input;
+    if (fly) this.fly(dt, x, y);
+    else if (this.car) {
+      this.car.step(dt, { throttle: y, steer: x, brake: this.input.brake }, this.world, cars);
+      // The camera swings in behind the car once you stop looking around.
+      if (!this.idleLook && Math.abs(this.car.speed) > 1) {
+        const turn = this.car.yaw - this.camYaw + (this.car.speed < -1 && y < 0 ? 0 : 0);
+        this.camYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 3.5));
+      }
+    } else {
+      const [c, s] = [Math.cos(this.camYaw), Math.sin(this.camYaw)];
+      // Forward is (c, -s) on the ground, right is (s, c).
+      this.player.step(
+        dt,
+        c * y + s * x,
+        -s * y + c * x,
+        this.input.run,
+        this.input.jump,
+        this.world,
+        cars,
+      );
+    }
+    this.follow(dt);
+    const hud = playHud.get();
+    const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
+    const canEnter = !fly && !this.car && !!this.reachable();
+    if (hud.speed !== speed || hud.canEnter !== canEnter || hud.driving !== !!this.car)
+      playHud.set({ speed, canEnter, driving: !!this.car });
+  }
+
+  private fly(dt: number, x: number, y: number) {
+    const speed = (this.input.has("ShiftLeft", "ShiftRight") ? 70 : 24) * dt;
+    const c = Math.cos(this.camTilt);
+    const dir = new THREE.Vector3(
+      Math.cos(this.camYaw) * c,
+      -Math.sin(this.camTilt),
+      -Math.sin(this.camYaw) * c,
+    );
+    this.eye.addScaledVector(dir, y * speed);
+    this.eye.x += Math.sin(this.camYaw) * x * speed;
+    this.eye.z += Math.cos(this.camYaw) * x * speed;
+    this.eye.y += this.input.lift * speed * 0.7;
+    this.camera.position.copy(this.eye);
+    this.camera.lookAt(this.eye.x + dir.x, this.eye.y + dir.y, this.eye.z + dir.z);
+  }
+
+  private follow(dt: number) {
+    if (this.mode === "fly") return;
+    const body = this.car ? this.car.position : this.player.position;
+    const head = new THREE.Vector3(body.x, body.y + (this.car ? 1.5 : 1.55), body.z);
+    const c = Math.cos(this.camTilt);
+    const dir = new THREE.Vector3(
+      Math.cos(this.camYaw) * c,
+      -Math.sin(this.camTilt),
+      -Math.sin(this.camYaw) * c,
+    );
+    this.player.mesh.visible = !this.car && !this.near;
+    if (this.near) {
+      if (this.car) head.y -= 0.1;
+      this.camera.position.copy(head);
+      this.camera.lookAt(head.clone().add(dir));
+      this.fresh = true;
+      return;
+    }
+    let back = this.car ? 7.5 + Math.abs(this.car.speed) * 0.08 : 4.6;
+    const away = dir.clone().negate();
+    const wall = this.world.cast(head, away, back + 0.3);
+    if (wall) back = Math.max(0.8, wall.distance - 0.3);
+    const goal = head.clone().addScaledVector(away, back);
+    if (this.fresh) this.camera.position.copy(goal);
+    else this.camera.position.lerp(goal, 1 - Math.exp(-dt * 18));
+    this.fresh = false;
+    this.camera.lookAt(head);
+  }
+
+  get focus() {
+    return this.mode === "fly" ? this.eye : this.car ? this.car.position : this.player.position;
+  }
+
+  dispose() {
+    this.scene.remove(this.root);
+    this.input.dispose();
+    this.world.dispose();
+    for (const g of this.carGeometry.values()) g.dispose();
+    this.player.mesh.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+    playHud.set({ speed: 0, canEnter: false, driving: false });
+    touchPad.set({ x: 0, y: 0, jump: false, brake: false });
+  }
+}

@@ -1,0 +1,179 @@
+import { produce } from "immer";
+import { useSyncExternalStore } from "react";
+import { emptyTown, type TownDoc } from "./doc/types";
+
+/** A value with listeners, readable from React (useStore) and from the render loop (get). */
+export class Store<T> {
+  private readonly listeners = new Set<() => void>();
+  constructor(private value: T) {}
+  get = () => this.value;
+  set = (next: T) => {
+    if (Object.is(next, this.value)) return;
+    this.value = next;
+    for (const l of [...this.listeners]) l();
+  };
+  patch = (part: Partial<T>) => {
+    const keys = Object.keys(part) as (keyof T)[];
+    if (keys.some((k) => !Object.is(part[k], this.value[k]))) this.set({ ...this.value, ...part });
+  };
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => void this.listeners.delete(l);
+  };
+}
+
+export const useStore = <T, S = T>(
+  store: Store<T>,
+  select: (v: T) => S = (v) => v as unknown as S,
+): S => useSyncExternalStore(store.subscribe, () => select(store.get()));
+
+const HISTORY = 100;
+
+/**
+ * The open town with undo. Documents are immutable: edit() runs a recipe on
+ * an immer draft, and parts it doesn't touch keep their identity, which is
+ * how the 3D view knows what to rebuild.
+ */
+export class TownStore extends Store<TownDoc> {
+  private past: TownDoc[] = [];
+  private future: TownDoc[] = [];
+  private stroke: TownDoc | null = null;
+
+  constructor() {
+    super(emptyTown());
+  }
+
+  edit = (recipe: (draft: TownDoc) => void) => {
+    const before = this.get();
+    const after = produce(before, (d) => void recipe(d));
+    if (after === before) return;
+    if (!this.stroke) this.remember(before);
+    this.set(after);
+  };
+
+  /** An edit that isn't an undo step, such as the time of day. */
+  tweak = (recipe: (draft: TownDoc) => void) =>
+    this.set(produce(this.get(), (d) => void recipe(d)));
+
+  /** Groups every edit until endStroke() into one undo step. */
+  beginStroke = () => {
+    this.stroke ??= this.get();
+  };
+  endStroke = () => {
+    const from = this.stroke;
+    this.stroke = null;
+    if (from && from !== this.get()) this.remember(from);
+  };
+  cancelStroke = () => {
+    const from = this.stroke;
+    this.stroke = null;
+    if (from) this.set(from);
+  };
+
+  /** Opens another town. Undo brings the old one back. */
+  open = (doc: TownDoc) => {
+    this.stroke = null;
+    this.remember(this.get());
+    this.set(doc);
+  };
+  /** First load: nothing to go back to. */
+  init = (doc: TownDoc) => {
+    this.past = [];
+    this.future = [];
+    this.set(doc);
+  };
+
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+  undo = () => {
+    this.endStroke();
+    const doc = this.past.pop();
+    if (!doc) return;
+    this.future.push(this.get());
+    this.set(doc);
+  };
+  redo = () => {
+    const doc = this.future.pop();
+    if (!doc) return;
+    this.past.push(this.get());
+    this.set(doc);
+  };
+
+  private remember(doc: TownDoc) {
+    this.past.push(doc);
+    if (this.past.length > HISTORY) this.past.shift();
+    this.future = [];
+  }
+}
+
+export const town = new TownStore();
+
+export type Selection =
+  | { kind: "object"; id: string }
+  | { kind: "node"; id: string }
+  | { kind: "edge"; id: string }
+  | { kind: "walk"; id: string }
+  | { kind: "water"; id: string }
+  | null;
+
+export type PlayMode = "build" | "walk" | "drive" | "fly";
+
+export type Ui = {
+  tool: string;
+  mode: PlayMode;
+  selection: Selection;
+  panel: "town" | "view" | null;
+  /** Height above the ground that streets are drawn at. */
+  level: number;
+  grid: number;
+  snap: boolean;
+  underground: boolean;
+  retro: boolean;
+  shadows: boolean;
+  toast: { text: string; id: number } | null;
+  /** Live note next to the tool panel, such as a street's length and slope. */
+  hint: string;
+};
+
+const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows"];
+const KEY = "town-builder:ui";
+
+const loadUi = (): Partial<Ui> => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+};
+
+export const ui = new Store<Ui>({
+  tool: "street",
+  mode: "build",
+  selection: null,
+  panel: null,
+  level: 0,
+  grid: 4,
+  snap: true,
+  underground: false,
+  retro: false,
+  shadows: true,
+  toast: null,
+  hint: "",
+  ...(typeof localStorage === "undefined" ? {} : loadUi()),
+});
+
+ui.subscribe(() => {
+  const now = ui.get();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, now[k]]))));
+  } catch {
+    // Private windows may refuse storage; the settings just aren't remembered.
+  }
+});
+
+let toastId = 0;
+export const toast = (text: string) => ui.patch({ toast: { text, id: ++toastId } });

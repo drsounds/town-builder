@@ -1,0 +1,9 @@
+{
+  "id": "fill",
+  "name": "Fill",
+  "version": "1.0.0",
+  "description": "Sets what fills an enclosed block, or lines it with buildings.",
+  "kind": "tool",
+  "order": 60,
+  "shortcut": "Digit6"
+}

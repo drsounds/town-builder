@@ -1,0 +1,89 @@
+import * as THREE from "three";
+import { makeGlow, makeTexture } from "./textures";
+
+/** Keys whose mesh colour comes from the vertices. */
+const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit)/;
+const GROUND = new Set([
+  "grass",
+  "land",
+  "paving",
+  "parking",
+  "sand",
+  "dirt",
+  "walk",
+  "gravel",
+  "bed",
+]);
+
+/**
+ * One Lambert material per key. The water material is called "town-water",
+ * so that the exported .glb marks water by its "-water" suffix.
+ */
+export class Materials {
+  private readonly all = new Map<string, THREE.MeshLambertMaterial>();
+  private night = 0;
+  private seeThrough = false;
+
+  get(key: string): THREE.MeshLambertMaterial {
+    const old = this.all.get(key);
+    if (old) return old;
+    const m = new THREE.MeshLambertMaterial({
+      map: makeTexture(key),
+      vertexColors: TINTED.test(key),
+    });
+    m.name = key === "water" ? "town-water" : key;
+    const glow = makeGlow(key);
+    if (glow) {
+      m.emissiveMap = glow;
+      m.emissive.set("#ffffff");
+      m.emissiveIntensity = this.night;
+    }
+    if (key === "lamp") m.emissive.set("#fff0c0");
+    if (key === "water") {
+      m.transparent = true;
+      m.opacity = 0.82;
+      m.depthWrite = false;
+    }
+    if (key === "crosswalk" || key === "walk" || key === "gravel") {
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -2;
+      m.polygonOffsetUnits = -2;
+    }
+    this.all.set(key, m);
+    this.applySeeThrough(key, m);
+    return m;
+  }
+
+  setNight(night: number) {
+    this.night = night;
+    for (const m of this.all.values()) if (m.emissiveMap) m.emissiveIntensity = night;
+  }
+
+  /** Underground view: the ground turns to glass so that tunnels show. */
+  setSeeThrough(on: boolean) {
+    this.seeThrough = on;
+    for (const [k, m] of this.all) this.applySeeThrough(k, m);
+  }
+
+  private applySeeThrough(key: string, m: THREE.MeshLambertMaterial) {
+    if (!GROUND.has(key)) return;
+    m.transparent = this.seeThrough;
+    m.opacity = this.seeThrough ? 0.22 : 1;
+    m.depthWrite = !this.seeThrough;
+    m.needsUpdate = true;
+  }
+
+  flow(time: number) {
+    const map = this.all.get("water")?.map;
+    if (map) map.offset.set((time * 0.015) % 1, (time * 0.03) % 1);
+  }
+}
+
+export const toGeometry = (part: { positions: number[]; uvs: number[]; colors: number[] }) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(part.positions, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(part.uvs, 2));
+  if (part.colors.length) g.setAttribute("color", new THREE.Float32BufferAttribute(part.colors, 3));
+  g.computeVertexNormals();
+  return g;
+};
