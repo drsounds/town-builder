@@ -1,0 +1,9 @@
+{
+  "id": "drive",
+  "name": "Drive",
+  "version": "1.0.0",
+  "description": "Drive through the town among AI traffic.",
+  "kind": "mode",
+  "order": 20,
+  "shortcut": "KeyH"
+}

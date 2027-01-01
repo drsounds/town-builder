@@ -1,0 +1,450 @@
+import * as THREE from "three";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import type { AppRegistry } from "../apps/registry";
+import type { Tool, ToolPointer } from "../apps/types";
+import { PlaySession } from "../play/PlayMode";
+import { town, ui, type PlayMode, type Selection } from "../store";
+import type { TownDoc, V2 } from "../doc/types";
+import { CameraRig } from "./CameraRig";
+import { Overlay } from "./Overlay";
+import { Sky } from "./Sky";
+import { snapPoint, type Snap, type SnapTo } from "./Snapper";
+import { TownView } from "./TownView";
+
+type Finger = { x: number; y: number; id: number };
+
+/** Owns the canvas: draws the town, routes pointers to the active tool and runs the test modes. */
+export class Engine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
+  readonly rig = new CameraRig(this.camera);
+  readonly view = new TownView();
+  readonly overlay = new Overlay();
+  readonly gizmo: TransformControls;
+  private readonly sky = new Sky(this.scene);
+  private readonly ray = new THREE.Raycaster();
+  private readonly tools = new Map<string, Tool>();
+  private active: Tool | null = null;
+  private play: PlaySession | null = null;
+  private readonly fingers = new Map<number, Finger>();
+  private gesture: { d: number; a: number; x: number; y: number } | null = null;
+  private drag: {
+    id: number;
+    kind: "tool" | "orbit" | "pan" | "look";
+    x: number;
+    y: number;
+  } | null = null;
+  private space = false;
+  private stop = false;
+  private last = 0;
+  private readonly unsubscribe: (() => void)[] = [];
+  private readonly resize: ResizeObserver;
+  private shown: TownDoc | null = null;
+  private buildCamera: { p: THREE.Vector3; d: number } | null = null;
+
+  constructor(
+    readonly container: HTMLElement,
+    registry: AppRegistry,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.domElement.className = "block h-full w-full touch-none";
+    container.appendChild(this.renderer.domElement);
+    this.scene.add(this.view.root, this.overlay.root);
+    this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
+    this.scene.add(this.gizmo.getHelper());
+    for (const app of registry.list())
+      if (app.createTool) this.tools.set(app.manifest.id, app.createTool(this));
+
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(container);
+    const el = this.renderer.domElement;
+    const on = <K extends keyof HTMLElementEventMap>(
+      t: HTMLElement | Window,
+      k: K,
+      f: (e: HTMLElementEventMap[K]) => void,
+      o?: AddEventListenerOptions,
+    ) => {
+      t.addEventListener(k, f as EventListener, o);
+      this.unsubscribe.push(() => t.removeEventListener(k, f as EventListener, o));
+    };
+    on(el, "pointerdown", this.down);
+    on(el, "pointermove", this.move);
+    on(el, "pointerup", this.up);
+    on(el, "pointercancel", this.cancel);
+    on(el, "pointerleave", () => this.overlay.marker(null));
+    on(el, "wheel", this.wheel, { passive: false });
+    on(el, "contextmenu", (e) => e.preventDefault());
+    on(window, "keydown", this.key);
+    on(window, "keyup", (e) => {
+      if (e.code === "Space") this.space = false;
+    });
+    this.unsubscribe.push(town.subscribe(this.sync), ui.subscribe(this.sync));
+    this.fit();
+    this.sync();
+    requestAnimationFrame(this.frame);
+  }
+
+  // ---------- state ----------
+
+  private state = {
+    tool: "",
+    mode: "build" as PlayMode,
+    underground: false,
+    retro: false,
+    shadows: true,
+  };
+
+  private sync = () => {
+    const doc = town.get();
+    const now = ui.get();
+    if (doc !== this.shown) {
+      const old = this.shown;
+      this.shown = doc;
+      this.view.update(doc);
+      if (!old || old.settings !== doc.settings) {
+        this.sky.setHour(doc.settings.timeOfDay);
+        this.view.materials.setNight(this.sky.night);
+        this.view.nightLights.visible = this.sky.night > 0.05;
+        this.view.nightLights.material.opacity = this.sky.night;
+        this.play?.setTraffic(doc.settings.traffic);
+      }
+    }
+    const s = this.state;
+    if (now.retro !== s.retro || now.shadows !== s.shadows) {
+      s.retro = now.retro;
+      s.shadows = now.shadows;
+      this.renderer.shadowMap.enabled = now.shadows;
+      this.sky.sun.castShadow = now.shadows;
+      this.scene.traverse((o) => {
+        if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) m.needsUpdate = true;
+      });
+      this.fit();
+    }
+    this.sky.sun.castShadow = now.shadows;
+    const under = now.underground && now.mode === "build";
+    if (under !== s.underground) {
+      s.underground = under;
+      this.view.materials.setSeeThrough(under);
+    }
+    if (now.mode !== s.mode) {
+      const was = s.mode;
+      s.mode = now.mode;
+      this.switchMode(was, now.mode);
+    }
+    if (now.tool !== s.tool) {
+      // Leaving a tool may change the state again, so the switch is noted first.
+      const left = this.active;
+      s.tool = now.tool;
+      this.active = null;
+      left?.deactivate?.();
+      this.active = this.tools.get(now.tool) ?? null;
+      this.overlay.clear();
+      ui.patch({ hint: "" });
+      this.active?.activate?.();
+    }
+    this.active?.refresh?.();
+  };
+
+  private switchMode(was: PlayMode, mode: PlayMode) {
+    if (mode === "build") {
+      const at = this.play?.focus.clone();
+      this.play?.dispose();
+      this.play = null;
+      this.view.showHelpers = true;
+      this.view.update(town.get(), true);
+      this.overlay.root.visible = true;
+      this.camera.fov = 50;
+      if (at) {
+        this.rig.target.set(at.x, 0, at.z);
+        this.rig.distance = Math.min(this.buildCamera?.d ?? 120, 120);
+      }
+      this.rig.jump();
+      this.active?.activate?.();
+    } else if (this.play) {
+      this.play.setMode(mode);
+    } else {
+      this.active?.deactivate?.();
+      this.gizmo.detach();
+      ui.patch({ selection: null });
+      this.buildCamera = { p: this.rig.target.clone(), d: this.rig.distance };
+      this.view.showHelpers = false;
+      this.view.update(town.get(), true);
+      this.overlay.root.visible = false;
+      this.camera.fov = 62;
+      this.play = new PlaySession(this.scene, this.camera, this.view, mode, this.rig.target);
+    }
+    void was;
+    this.camera.updateProjectionMatrix();
+  }
+
+  useCar = () => this.play?.useCar();
+
+  /** Moves the build camera to show the whole town. */
+  frameTown() {
+    const nodes = Object.values(town.get().nodes);
+    const pts = [...nodes, ...town.get().objects];
+    if (!pts.length) {
+      this.rig.target.set(0, 0, 0);
+      this.rig.distance = 130;
+      return;
+    }
+    const box = new THREE.Box3().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0, p.z)));
+    box.getCenter(this.rig.target);
+    const size = box.getSize(new THREE.Vector3());
+    const aspect = Math.min(1, this.camera.aspect);
+    this.rig.distance = THREE.MathUtils.clamp((Math.max(size.x, size.z) * 0.85) / aspect, 90, 800);
+  }
+
+  // ---------- drawing ----------
+
+  private fit() {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    // The retro look: about 400 lines, scaled up without smoothing.
+    const ratio = ui.get().retro
+      ? Math.min(1, 400 / Math.min(w, h))
+      : Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.imageRendering = ui.get().retro ? "pixelated" : "";
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private frame = (now: number) => {
+    if (this.stop) return;
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    this.view.materials.flow(now / 1000);
+    if (this.play) {
+      this.play.update(dt);
+      this.sky.follow(this.camera, this.play.focus, 90);
+    } else {
+      if (this.active?.tick) this.active.tick(dt);
+      this.rig.update(dt);
+      this.sky.follow(this.camera, this.rig.target, this.rig.distance);
+      this.overlay.update(this.camera, this.container.clientHeight);
+    }
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  // ---------- pointers ----------
+
+  /** World size of one CSS pixel at a point. */
+  pixel(at: THREE.Vector3) {
+    return (
+      (2 * at.distanceTo(this.camera.position) * Math.tan((this.camera.fov * Math.PI) / 360)) /
+      this.container.clientHeight
+    );
+  }
+
+  aim(x: number, y: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(
+      new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2),
+      this.camera,
+    );
+    return this.ray;
+  }
+
+  private ground(x: number, y: number): THREE.Vector3 {
+    const ray = this.aim(x, y);
+    const hit = ray.intersectObjects(
+      this.view.land.children.filter((m) => m.name !== "town-bed"),
+      false,
+    )[0];
+    if (hit) return hit.point;
+    return this.onPlane(0) ?? this.rig.target.clone();
+  }
+
+  /** Where the last aimed ray meets a height. */
+  onPlane(y: number): THREE.Vector3 | null {
+    const p = this.ray.ray.intersectPlane(
+      new THREE.Plane(new THREE.Vector3(0, 1, 0), -y),
+      new THREE.Vector3(),
+    );
+    return p && p.distanceTo(this.camera.position) < 2500 ? p : null;
+  }
+
+  private pointer(e: PointerEvent): ToolPointer {
+    const point = this.ground(e.clientX, e.clientY);
+    const touch = e.pointerType !== "mouse";
+    return {
+      point,
+      ray: this.ray,
+      screen: [e.clientX, e.clientY],
+      shift: e.shiftKey,
+      alt: e.altKey,
+      touch,
+      reach: Math.max(1.2, this.pixel(point) * (touch ? 26 : 14)),
+    };
+  }
+
+  snap(p: THREE.Vector3, reach: number, to: SnapTo): Snap {
+    const on = ui.get().snap;
+    return snapPoint(
+      this.view.town,
+      [p.x, p.z] as V2,
+      p.y,
+      reach,
+      on ? to : { nodes: to.nodes, centres: to.centres },
+    );
+  }
+
+  select = (selection: Selection) => ui.patch({ selection });
+
+  private down = (e: PointerEvent) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, id: e.pointerId });
+    if (this.gizmo.dragging || (this.gizmo.object && this.gizmo.axis)) return;
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointers can't be captured.
+    }
+    if (this.play) {
+      this.drag = { id: e.pointerId, kind: "look", x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (this.fingers.size === 2) {
+      // A second finger turns the stroke into a camera move.
+      if (this.drag?.kind === "tool") this.active?.cancel?.();
+      this.drag = null;
+      this.gesture = null;
+      return;
+    }
+    if (this.fingers.size > 1) return;
+    const kind = e.button === 2 ? "orbit" : e.button === 1 || this.space ? "pan" : "tool";
+    this.drag = { id: e.pointerId, kind, x: e.clientX, y: e.clientY };
+    if (kind === "tool" && this.active?.down?.(this.pointer(e)) === "pan") this.drag.kind = "pan";
+  };
+
+  private move = (e: PointerEvent) => {
+    const finger = this.fingers.get(e.pointerId);
+    const dx = finger ? e.clientX - finger.x : 0;
+    const dy = finger ? e.clientY - finger.y : 0;
+    if (finger) {
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+    }
+    if (this.play) {
+      if (this.drag?.id === e.pointerId) this.play.look(dx, dy);
+      return;
+    }
+    if (this.gizmo.dragging) return;
+    if (this.fingers.size >= 2) return this.pinch(dx, dy);
+    if (!this.drag) {
+      if (e.pointerType === "mouse") this.active?.hover?.(this.pointer(e));
+      return;
+    }
+    if (this.drag.id !== e.pointerId) return;
+    if (this.drag.kind === "orbit") this.rig.orbit(dx, dy);
+    else if (this.drag.kind === "pan") this.rig.pan(dx, dy, this.container.clientHeight);
+    else this.active?.move?.(this.pointer(e));
+  };
+
+  private pinch(dx: number, dy: number) {
+    const [a, b] = [...this.fingers.values()];
+    if (this.fingers.size >= 3) {
+      this.rig.orbit(dx / 2, dy / 2);
+      this.gesture = null;
+      return;
+    }
+    const now = {
+      d: Math.hypot(a.x - b.x, a.y - b.y),
+      a: Math.atan2(b.y - a.y, b.x - a.x),
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    };
+    const was = this.gesture;
+    this.gesture = now;
+    if (!was) return;
+    this.rig.zoom(was.d / Math.max(1, now.d));
+    const turn = now.a - was.a;
+    this.rig.twist(Math.atan2(Math.sin(turn), Math.cos(turn)));
+    this.rig.pan(now.x - was.x, now.y - was.y, this.container.clientHeight);
+  }
+
+  private up = (e: PointerEvent) => {
+    this.fingers.delete(e.pointerId);
+    this.gesture = null;
+    if (this.drag?.id !== e.pointerId) return;
+    const { kind } = this.drag;
+    this.drag = null;
+    if (kind === "tool") this.active?.up?.(this.pointer(e));
+  };
+
+  private cancel = (e: PointerEvent) => {
+    this.fingers.delete(e.pointerId);
+    this.gesture = null;
+    if (this.drag?.id === e.pointerId) {
+      if (this.drag.kind === "tool") this.active?.cancel?.();
+      this.drag = null;
+    }
+  };
+
+  private wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (this.play) return;
+    this.rig.zoom(
+      Math.exp(THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0016),
+      this.ground(e.clientX, e.clientY),
+    );
+  };
+
+  private key = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
+    if (e.code === "Escape" && this.play) return ui.patch({ mode: "build" });
+    if (this.play) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.code === "KeyZ") {
+      e.preventDefault();
+      if (e.shiftKey) town.redo();
+      else town.undo();
+    } else if (mod && e.code === "KeyY") {
+      e.preventDefault();
+      town.redo();
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      this.space = true;
+    } else if (this.active?.key?.(e)) e.preventDefault();
+    else if (!mod) {
+      const step = 30;
+      const h = this.container.clientHeight;
+      const pan: Record<string, [number, number]> = {
+        KeyW: [0, step],
+        ArrowUp: [0, step],
+        KeyS: [0, -step],
+        ArrowDown: [0, -step],
+        KeyA: [step, 0],
+        ArrowLeft: [step, 0],
+        KeyD: [-step, 0],
+        ArrowRight: [-step, 0],
+      };
+      if (pan[e.code]) this.rig.pan(...pan[e.code], h);
+      else if (e.code === "KeyQ") this.rig.twist(-0.12);
+      else if (e.code === "KeyE") this.rig.twist(0.12);
+    }
+  };
+
+  tool<T extends Tool>(id: string) {
+    return this.tools.get(id) as T | undefined;
+  }
+
+  dispose() {
+    this.stop = true;
+    this.play?.dispose();
+    this.resize.disconnect();
+    for (const u of this.unsubscribe) u();
+    this.gizmo.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

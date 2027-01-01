@@ -1,0 +1,9 @@
+{
+  "id": "bridge",
+  "name": "Bridge",
+  "version": "1.0.0",
+  "description": "Draws bridges that climb over water and streets.",
+  "kind": "tool",
+  "order": 30,
+  "shortcut": "Digit3"
+}

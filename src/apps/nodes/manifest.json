@@ -1,0 +1,9 @@
+{
+  "id": "nodes",
+  "name": "Objects",
+  "version": "1.0.0",
+  "description": "Adds empty nodes, spawn points, basic 3D shapes and imported .glb models.",
+  "kind": "tool",
+  "order": 100,
+  "shortcut": "Digit0"
+}

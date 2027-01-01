@@ -1,0 +1,46 @@
+# Architecture
+
+```
+src/
+  apps/<id>/        one folder per tool, test mode and panel
+  core/
+    apps/           the app contract, registry and catalog
+    doc/            the town as plain data, and the operations that change it
+    geometry/       turns the data into triangles, without three.js
+    engine/         three.js scene, camera, snapping, pointer handling
+    play/           walking, driving, traffic and collisions
+    store.ts        town (undo, autosave) and UI state
+  components/       the HUD
+  lib/              storage, files, .glb import and export
+```
+
+## Apps
+
+Every tool, test mode and panel is an app, as in soarfulness. To add one, make `src/apps/<id>/` with:
+
+- `manifest.json`: id (the folder's name), name, description, kind (`tool`, `mode` or `panel`), order and shortcut.
+- `app.ts`: `export default defineApp({ manifest, icon, createTool, Panel })`.
+- the tool and panel, one per file.
+
+The catalog finds it by itself, and `registry.test.ts` checks the manifests.
+
+## The town
+
+A `TownDoc` (`core/doc/types.ts`) is plain JSON. Tools never touch the scene. They change the document with `town.edit(...)`, which makes one undo step, and the view is rebuilt from it.
+
+Streets are a graph of nodes and edges. A node has the height of its asphalt (`y`) and of the ground below (`g`). Whether an edge is on the ground, a skyroad, a cutting or a tunnel follows from the difference, and is never stored. Streets that cross at the same height share a node (`core/doc/roadOps.ts`).
+
+## From data to triangles
+
+`buildTown(doc)` in `core/geometry`:
+
+1. `network.ts` cuts the streets at their junctions, works out the corners, and traces the loops the streets form. The inside of a loop is an enclosure.
+2. `ground.ts` triangulates each enclosure and the land outside from the heights along its border, with sculpted terrain points in between, so the ground follows sloped streets exactly.
+3. `buildTown.ts` adds streets, bridges, tunnels, banks, water and paths. Water and cuttings are cut out of the ground.
+
+It is pure, so the tests run without a browser.
+
+## Conventions
+
+- Units are meters, y is up, and the map is the (x, z) plane. An object's +x is its front.
+- Exported names end in `-spawn` for spawn points and `-water` for water.

@@ -1,0 +1,9 @@
+{
+  "id": "view",
+  "name": "View",
+  "version": "1.0.0",
+  "description": "Time of day, traffic, grid and graphics.",
+  "kind": "panel",
+  "order": 20,
+  "shortcut": "KeyB"
+}

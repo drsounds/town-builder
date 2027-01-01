@@ -1,0 +1,156 @@
+@import "tailwindcss" source(none);
+@source "../src";
+
+/* Same typeface and glass tokens as drsounds/soarfulness (its "aqua" theme),
+   with the town's own accent. Bungalow Sans: SIL OFL, see
+   public/font/BungalowSans-OFL.txt. */
+@font-face {
+  font-family: "Bungalow Sans";
+  src: url("/font/Bungalow-Sans-Bold-Condensed.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme inline {
+  --font-sans: "Bungalow Sans", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --ui-surface: rgb(18 30 34 / 0.62);
+  --ui-surface-strong: rgb(18 30 34 / 0.78);
+  --ui-surface-solid: rgb(18 30 34 / 0.94);
+  --ui-tint-1: rgb(255 255 255 / 0.08);
+  --ui-tint-2: rgb(255 255 255 / 0.2);
+  --ui-line-1: rgb(255 255 255 / 0.15);
+  --ui-line-2: rgb(255 255 255 / 0.24);
+  --ui-line-3: rgb(255 210 63 / 0.9);
+  --ui-ink: rgb(255 255 255 / 0.96);
+  --ui-ink-muted: rgb(255 255 255 / 0.74);
+  --ui-ink-faint: rgb(255 255 255 / 0.55);
+  --ui-press: rgb(255 255 255 / 0.16);
+  --ui-accent: #ffd23f;
+  --ui-accent-ink: #2b2410;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  background: #cfe4ee;
+  color: var(--ui-ink);
+  font-family: var(--font-sans);
+  letter-spacing: 0.01em;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ui-surface {
+  background: var(--ui-surface);
+  border-color: var(--ui-line-1);
+}
+.ui-surface-strong {
+  background: var(--ui-surface-strong);
+  border-color: var(--ui-line-1);
+}
+.ui-tint-1 {
+  background: var(--ui-tint-1);
+  border-color: var(--ui-line-1);
+}
+.ui-ink {
+  color: var(--ui-ink);
+}
+.ui-ink-muted {
+  color: var(--ui-ink-muted);
+}
+.ui-ink-faint {
+  color: var(--ui-ink-faint);
+}
+.ui-line-1 {
+  border-color: var(--ui-line-1);
+}
+.ui-line-2 {
+  border-color: var(--ui-line-2);
+}
+.ui-on {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-ink);
+}
+
+button {
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background-color 0.15s ease;
+}
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+
+input[type="range"] {
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  min-width: 0;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ui-tint-2);
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ui-tint-2);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

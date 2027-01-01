@@ -1,0 +1,9 @@
+{
+  "id": "town",
+  "name": "Town",
+  "version": "1.0.0",
+  "description": "New, open, save, import and export.",
+  "kind": "panel",
+  "order": 10,
+  "shortcut": "KeyT"
+}

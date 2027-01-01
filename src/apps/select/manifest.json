@@ -1,0 +1,9 @@
+{
+  "id": "select",
+  "name": "Select",
+  "version": "1.0.0",
+  "description": "Pick, move, turn and edit anything in the town.",
+  "kind": "tool",
+  "order": 10,
+  "shortcut": "Digit1"
+}

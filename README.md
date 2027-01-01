@@ -1,1 +1,60 @@
-# town-builder
+# Town Builder
+
+A 3D town builder that runs in the browser, on phones and on computers. Draw a low-poly town in the spirit of early-2000s driving games, then get in a car and try it out.
+
+Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [soarfulness](https://github.com/drsounds/soarfulness).
+
+## What you can build
+
+| Tool     | What it does                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| Select   | Pick, move, turn, scale and edit anything                                                                     |
+| Street   | Streets, avenues, alleys, roads and highways with raised sidewalks, on the ground, as skyroads or underground |
+| Bridge   | Bridges that climb over water and streets                                                                     |
+| Water    | Rivers, ponds and basins. Streets and paths across them become bridges                                        |
+| Path     | Footpaths over grass                                                                                          |
+| Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings               |
+| Building | Buildings from their outline, six styles                                                                      |
+| Scenery  | Trees, lamps, benches and more, alone or in rows                                                              |
+| Elevate  | Raises, lowers, levels and smooths the ground with the streets and buildings on it                            |
+| Objects  | Empty nodes with an id and custom properties, spawn points, basic shapes and imported `.glb` models           |
+| Erase    | Removes what it touches                                                                                       |
+
+Everything snaps to the corners and edges of streets, blocks and buildings.
+
+**Testing the town:** Walk, Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
+
+## Files
+
+- **Autosave:** the town is kept in the browser's IndexedDB as you work.
+- **`.json`:** the whole town, imported models included.
+- **`.glb`:** the 3D model for other programs. It also carries the town itself, so a `.glb` exported here opens again as an editable town.
+
+Names in the exported `.glb`:
+
+| Suffix   | Meaning                                                         |
+| -------- | --------------------------------------------------------------- |
+| `-spawn` | Spawn points, such as `player-spawn` and `car-spawn`            |
+| `-water` | Water meshes (`town-1-water`) and their material (`town-water`) |
+
+Custom properties on nodes are exported as glTF `extras`.
+
+## Development
+
+```sh
+bun install
+bun run dev        # http://localhost:8080
+bun run lint
+bun run typecheck
+bun run test
+bun run build      # static files in dist/
+bun run start      # serves dist/ on http://localhost:3000
+```
+
+Or with Docker: `docker compose up --build app`, and `docker compose up --build dev` for hot reload.
+
+CI checks every pull request. Pushes to `main` and `v*` tags also publish a container image to `ghcr.io/drsounds/town-builder`.
+
+How the code fits together, and how to add a tool: [docs/architecture.md](docs/architecture.md).
+
+The font is Bungalow Sans, under the license in [public/font](public/font).

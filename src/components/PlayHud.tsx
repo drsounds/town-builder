@@ -1,0 +1,94 @@
+import { ArrowLeft, CarFront, LogOut } from "lucide-react";
+import { useState } from "react";
+import { registry } from "@/core/apps/catalog";
+import type { Engine } from "@/core/engine/Engine";
+import { isTouch } from "@/core/play/Input";
+import { playHud } from "@/core/play/PlayMode";
+import { ui, useStore, type PlayMode } from "@/core/store";
+import { HudIconButton } from "./HudControls";
+import { HoldButton, Joystick } from "./Joystick";
+
+const KEYS = {
+  walk: "WASD to walk, Shift to run, Space to jump, E to get in a car, V for first person, drag to look",
+  drive:
+    "WASD to drive, Space for the handbrake, E to get out, R to recover, V for the driver's view",
+  fly: "WASD to fly, Q and E down and up, Shift for speed, drag to look, F to land",
+};
+
+/** Controls while trying the town out. */
+export const PlayHud = ({ engine }: { engine: Engine }) => {
+  const mode = useStore(ui, (u) => u.mode) as Exclude<PlayMode, "build">;
+  const hud = useStore(playHud);
+  const [touch] = useState(isTouch);
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col justify-between"
+      style={{
+        padding:
+          "calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) calc(14px + var(--safe-b)) calc(10px + var(--safe-l))",
+      }}
+    >
+      <div className="flex items-start justify-between">
+        <button
+          type="button"
+          onClick={() => ui.patch({ mode: "build" })}
+          className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto flex h-11 items-center gap-2 rounded-full border px-4 text-[17px] backdrop-blur-md"
+        >
+          <ArrowLeft className="h-5 w-5" /> Build
+        </button>
+        <div className="flex flex-col gap-2">
+          {registry.byKind("mode").map(({ manifest: m, icon }) => (
+            <HudIconButton
+              key={m.id}
+              label={m.name}
+              hint={m.description}
+              icon={icon}
+              active={mode === m.id}
+              onClick={() => ui.patch({ mode: m.id as PlayMode })}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        {touch ? (
+          <Joystick />
+        ) : (
+          <p className="ui-surface-strong ui-ink max-w-md rounded-xl px-3.5 py-2 text-[15px] leading-snug">
+            {KEYS[mode]}
+          </p>
+        )}
+        <div className="flex flex-col items-end gap-3">
+          {(hud.canEnter || hud.driving) && mode !== "fly" && (
+            <button
+              type="button"
+              onClick={engine.useCar}
+              className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg"
+            >
+              {hud.driving ? <LogOut className="h-5 w-5" /> : <CarFront className="h-5 w-5" />}
+              {hud.driving ? "Get out" : "Get in"}
+            </button>
+          )}
+          <div className="flex items-end gap-3">
+            {hud.driving && mode !== "fly" && (
+              <div
+                className="ui-surface-strong ui-ink rounded-2xl px-4 py-2 text-right leading-none"
+                aria-live="off"
+              >
+                <span className="text-4xl tabular-nums">{hud.speed}</span>
+                <span className="ui-ink-muted ml-1 text-[14px]">km/h</span>
+              </div>
+            )}
+            {touch && mode === "drive" && <HoldButton name="brake" label="Brake" />}
+            {touch && mode === "walk" && <HoldButton name="jump" label="Jump" />}
+            {touch && mode === "fly" && (
+              <div className="flex gap-2">
+                <HoldButton name="brake" label="Down" />
+                <HoldButton name="jump" label="Up" />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

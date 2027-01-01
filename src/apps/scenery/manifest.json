@@ -1,0 +1,9 @@
+{
+  "id": "scenery",
+  "name": "Scenery",
+  "version": "1.0.0",
+  "description": "Places trees, lamps, benches and other scenery, alone or in rows.",
+  "kind": "tool",
+  "order": 80,
+  "shortcut": "Digit8"
+}

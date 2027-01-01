@@ -1,0 +1,9 @@
+{
+  "id": "water",
+  "name": "Water",
+  "version": "1.0.0",
+  "description": "Draws rivers, ponds and basins.",
+  "kind": "tool",
+  "order": 40,
+  "shortcut": "Digit4"
+}
