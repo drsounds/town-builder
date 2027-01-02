@@ -47,6 +47,8 @@ Switch floors with the arrows at the top, or Page Up and Page Down. “Low walls
 
 In Walk and FPS you can go in through the doors, climb the stairs and ride the elevators. The cabin comes when you stand at its door. Inside, tap a floor, press its number, or choose one with the wheel and press E. An elevator turns its doors away from walls by itself.
 
+Elevators can break down, when you ask them to. In the cabin, **Jam** (J) gets it stuck between two floors, and **Restart** (R) gets it going again. **Crash** (P) breaks the cable: the cabin plunges and shatters at the bottom. From the lowest floors it goes up first, for a proper fall. You get up again, and can walk out over the pieces. **Reset elevator** (R), at the bottom, puts the cabin back together. Until then it is out of order on every floor.
+
 **Testing the town:** FPS (see below), Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
 ## Time, seasons and weather

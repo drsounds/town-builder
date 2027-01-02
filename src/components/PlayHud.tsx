@@ -88,7 +88,9 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           </p>
         )}
         <div className="flex flex-col items-end gap-3 [@media(max-height:480px)]:flex-row">
-          {hud.lift && <LiftPanel lift={hud.lift} touch={touch} onGo={engine.ride} />}
+          {hud.lift && (
+            <LiftPanel lift={hud.lift} touch={touch} onGo={engine.ride} onDo={engine.liftDo} />
+          )}
           {(hud.canEnter || hud.driving) && !hud.lift && mode !== "fly" && (
             <TapButton
               onTap={engine.useCar}

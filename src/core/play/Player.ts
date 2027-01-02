@@ -17,6 +17,8 @@ const LOW = 1.15;
 /** First person, after Half-Life: you gain and lose speed, and steer a little in the air. */
 const FIRST = { run: 5.8, slow: 2.8, crouch: 2, swim: 2.6, gain: 10, drag: 6, air: 0.8, most: 9 };
 const ROOM = 0.27;
+/** Seconds a hard landing keeps you on the floor. */
+const DAZED = 1.8;
 const AROUND = Array.from({ length: 8 }, (_, i) => {
   const a = (i * Math.PI) / 4;
   return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
@@ -35,6 +37,8 @@ export class Player {
   private vx = 0;
   private vz = 0;
   crouched = false;
+  /** Seconds left on the floor after a fall. */
+  private dazed = 0;
   private stride = 0;
   private pace = 0;
   private readonly limbs: THREE.Mesh[] = [];
@@ -70,6 +74,16 @@ export class Player {
     this.sync(0);
   }
 
+  /** Knocks the player down for a moment. */
+  knockDown() {
+    this.dazed = DAZED;
+    this.vx = this.vy = this.vz = 0;
+  }
+  /** How far down the player lies: 1 on the floor, 0 on their feet. */
+  get down() {
+    return Math.min(1, this.dazed / 0.7, (DAZED - this.dazed) / 0.12);
+  }
+
   /** dx, dz: wished direction on the ground, at most length 1. */
   step(
     dt: number,
@@ -81,6 +95,11 @@ export class Player {
     cars: Iterable<Vehicle>,
     first?: FirstPerson,
   ) {
+    if (this.dazed > 0) {
+      this.dazed = Math.max(0, this.dazed - dt);
+      dx = dz = 0;
+      jump = false;
+    }
     const wish = Math.hypot(dx, dz);
     const water = world.waterAt(this.position.x, this.position.y, this.position.z);
     const swim = !!water && this.position.y < water.y - 0.9;
@@ -260,7 +279,9 @@ export class Player {
 
   private sync(swing: number) {
     this.mesh.position.copy(this.position);
-    this.mesh.rotation.y = this.yaw;
+    // Falls on their back.
+    this.mesh.rotation.set(0, this.yaw, this.down * 1.45, "YXZ");
+    this.mesh.position.y += this.down * 0.15;
     const s = Math.sin(this.stride) * swing * 0.9;
     [s, -s, -s, s].forEach(
       (r, i) => (this.limbs[i].rotation.z = this.grounded ? r : i < 2 ? 0.3 : 1),
