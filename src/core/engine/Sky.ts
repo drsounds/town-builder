@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { moonPhase, natureOf, sunAt, type Nature } from "../sky/calendar";
 import { WEATHERS, type Weather, type WeatherKind } from "../sky/weather";
 import { Clouds } from "./Clouds";
+import { indoors } from "./indoors";
 import { Precipitation } from "./Precipitation";
 
 /** Colours for a height of the sun, in degrees above the horizon. */
@@ -188,6 +189,12 @@ export class Sky {
     this.fog.color.copy(u.uLow.value);
     this.background.copy(u.uLow.value);
     this.night = Math.max(1 - smooth(sun.height, -6, 3), (w.cover - 0.6) * 0.7, 0);
+
+    // Indoors, the sky and what the sun lights up outside come in at the windows.
+    indoors.uNight.value = this.night;
+    const day = indoors.uDay.value.copy(this.fill.color).multiplyScalar(this.fill.intensity * 1.3);
+    day.add(SCRATCH.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.35));
+    indoors.uDim.value.setRGB(0.34, 0.33, 0.34).add(SCRATCH.copy(day).multiplyScalar(0.2));
 
     // By day the light is the sun, and by night the moon or, without one, the sky.
     if (sun.height > HANDOVER) this.aim.copy(u.uSun.value);

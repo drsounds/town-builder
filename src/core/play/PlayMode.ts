@@ -40,9 +40,8 @@ export class PlaySession {
   private near = false;
   private readonly eye = new THREE.Vector3();
   private fresh = true;
-  private readonly lamps: THREE.Vector3[];
-  /** A few lights that go to the lamps nearest to the player. */
-  private readonly lights: THREE.PointLight[] = [];
+  /** Shines on the player in a lit room. Rooms have their own light, see engine/indoors.ts. */
+  private readonly lamp = new THREE.PointLight("#ffffff", 0, 2.6, 1);
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -61,12 +60,7 @@ export class PlaySession {
     this.player = new Player(view.materials);
     this.traffic = new Traffic(view.town.network, doc.settings);
     this.root.add(this.player.mesh);
-    this.lamps = view.lamps();
-    for (let i = 0; i < Math.min(3, this.lamps.length); i++) {
-      const light = new THREE.PointLight("#ffe2b0", 0, 11, 1.4);
-      this.lights.push(light);
-      this.root.add(light);
-    }
+    this.root.add(this.lamp);
     scene.add(this.root);
 
     // The player's car: at the nearest car spawn, or in the nearest lane.
@@ -304,21 +298,14 @@ export class PlaySession {
   }
 
   private shine() {
-    if (!this.lights.length) return;
-    const p = this.focus;
-    // Lamps on this floor come before those above and below.
-    const far = (l: THREE.Vector3) =>
-      Math.hypot(l.x - p.x, l.z - p.z) + Math.max(0, Math.abs(l.y - p.y - 1.4) - 1.4) * 8;
-    const near = this.lamps
-      .map((l) => ({ l, d: far(l) }))
-      .sort((a, b) => a.d - b.d)
-      .slice(0, this.lights.length);
-    this.lights.forEach((light, i) => {
-      const { l, d } = near[i];
-      light.position.copy(l);
-      light.intensity =
-        THREE.MathUtils.clamp(2 - d / 9, 0, 1) * (4 + 5 * this.view.materials.night);
-    });
+    const p = this.player.position;
+    const lit = this.car ? null : this.view.lampsAt(this.lamp.position.copy(p).setY(p.y + 1));
+    this.lamp.intensity = lit ? 2.5 * this.view.materials.night : 0;
+    if (!lit) return;
+    this.lamp.color.setRGB(lit[0] + 0.12, lit[1] + 0.12, lit[2] + 0.12);
+    // Above the player, on the side that shows.
+    this.lamp.position.subVectors(this.camera.position, p).setY(0).clampLength(0, 1).add(p);
+    this.lamp.position.y += 2.1;
   }
 
   private fly(dt: number, x: number, y: number) {

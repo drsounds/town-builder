@@ -24,6 +24,7 @@ import { snapPoint, type Snap, type SnapTo } from "./Snapper";
 import { InsideSpace } from "./Inside";
 import { storeysOf } from "../geometry/buildings";
 import { TownView } from "./TownView";
+import { indoors } from "./indoors";
 import { weathering } from "./weathering";
 
 type Finger = { x: number; y: number; id: number };
@@ -220,6 +221,7 @@ export class Engine {
       this.fit();
     }
     this.sky.sun.castShadow = now.shadows;
+    indoors.uSunIn.value = now.shadows ? 1 : 0;
     const under = now.underground && now.mode === "build";
     if (under !== s.underground) {
       s.underground = under;

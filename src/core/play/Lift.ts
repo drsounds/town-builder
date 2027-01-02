@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { cabMesh, LIFT_CAB, LIFT_SIZE, liftDoorMesh } from "../geometry/interior";
 import type { LiftSpec } from "../engine/TownView";
+import { litRoom } from "../engine/indoors";
 import { toGeometry } from "../engine/materials";
 
 const SPEED = 2.4;
@@ -37,8 +38,8 @@ export class Lift {
       this.mesh.add(m);
       return m;
     };
-    this.cab = make(toGeometry(cabMesh(spec.color).parts.get("kit")!));
-    const door = toGeometry(liftDoorMesh().parts.get("kit")!);
+    this.cab = make(litRoom(toGeometry(cabMesh(spec.color).parts.get("kit")!)));
+    const door = litRoom(toGeometry(liftDoorMesh().parts.get("kit")!));
     this.doors = spec.stops.map((y) => {
       const m = make(door);
       m.position.y = y;

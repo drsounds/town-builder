@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Nature } from "../sky/calendar";
+import { indoorLit } from "./indoors";
 import { makeGlow, makeTexture } from "./textures";
 import { weathered } from "./weathering";
 
@@ -76,6 +77,7 @@ export class Materials {
       m.polygonOffsetUnits = -2;
     }
     weathered(key, m);
+    indoorLit(key, m);
     if (key in SEASONAL) m.color.setRGB(...this.grass);
     this.all.set(key, m);
     this.applySeeThrough(key, m);

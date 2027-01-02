@@ -15,9 +15,7 @@ import { buildTown, type TownGeometry } from "../geometry/buildTown";
 import { boxOf, inMulti, inRing, ringDistance } from "../geometry/poly";
 import { cutBoxes, MeshBuilder } from "../geometry/MeshBuilder";
 import { storeysOf } from "../geometry/buildings";
-import { FURNITURE } from "../geometry/furniture";
 import {
-  ceilingOf,
   floorOf,
   innerRing,
   partRing,
@@ -26,6 +24,8 @@ import {
   wholeBuilding,
 } from "../geometry/interior";
 import { SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
+import { floorLight, lightAt, storeyAt } from "../geometry/light";
+import { indoorPlaces, lightFloors } from "./indoors";
 import { Materials, toGeometry } from "./materials";
 
 export const placeObject = (node: THREE.Object3D, o: TownObject, ground: number) => {
@@ -180,7 +180,9 @@ export class TownView {
     placeObject(this.inside, b, this.groundAt(b.x, b.z));
     const add = (m: MeshBuilder, data: object) => {
       for (const [key, part] of m.parts) {
-        const mesh = new THREE.Mesh(toGeometry(part), this.materials.get(key));
+        const g = toGeometry(part);
+        g.setAttribute("indoors", new THREE.BufferAttribute(indoorPlaces(b, part.positions), 3));
+        const mesh = new THREE.Mesh(g, this.materials.get(key));
         mesh.castShadow = key !== "glass";
         mesh.receiveShadow = true;
         Object.assign(mesh.userData, data);
@@ -200,6 +202,12 @@ export class TownView {
     const now = levelMesh(b, level, { tops: true, low });
     add(now.shell, { wall: true });
     for (const p of now.parts) add(p.mesh, { part: p.id });
+    // The ceiling and the whole walls don't show, but they still keep the sun out.
+    for (const part of levelMesh(b, level, { tops: false, low: false }).shell.parts.values()) {
+      const mesh = new THREE.Mesh(toGeometry(part), UNSEEN);
+      mesh.castShadow = true;
+      this.inside.add(mesh);
+    }
   }
 
   /** What is under a ray in the open floor, in the building's own space. */
@@ -238,22 +246,16 @@ export class TownView {
     });
   }
 
-  /** Where the lamps inside the buildings shine from, for Walk. */
-  lamps(): THREE.Vector3[] {
-    return (this.doc?.objects ?? []).flatMap((b) => {
-      if (b.type !== "building" || !b.interior) return [];
-      const storeys = storeysOf(b);
-      const node = new THREE.Object3D();
-      placeObject(node, b, this.groundAt(b.x, b.z));
-      node.updateMatrix();
-      return b.interior.items.flatMap((o) => {
-        const def = FURNITURE[o.kind];
-        const s = storeys[o.level];
-        if (!s || def?.light === undefined) return [];
-        const y = (def.hangs ? ceilingOf(s) : floorOf(s)) + o.y + def.light;
-        return [new THREE.Vector3(o.x, y, o.z).applyMatrix4(node.matrix)];
-      });
-    });
+  private rooms: { b: Building; back: THREE.Matrix4 }[] = [];
+  /** The light of the lamps in a room at a point in the town, or null outdoors. */
+  lampsAt(p: THREE.Vector3): number[] | null {
+    for (const { b, back } of this.rooms) {
+      const q = p.clone().applyMatrix4(back);
+      const level = storeyAt(b, q.y);
+      if (level < 0 || !inRing([q.x, q.z], storeysOf(b)[level].ring)) continue;
+      return lightAt(floorLight(b, level)!, [q.x, q.z]).slice(0, 3);
+    }
+    return null;
   }
 
   /** Where to start walking inside a building: on a free spot of its floor near a point. */
@@ -315,13 +317,28 @@ export class TownView {
     clear(this.singles, false);
     const merged = new Map<
       string,
-      { positions: number[]; uvs: number[]; colors: number[]; owners: [number, string][] }
+      {
+        positions: number[];
+        uvs: number[];
+        colors: number[];
+        indoors: number[];
+        owners: [number, string][];
+      }
     >();
     const kinds = new Map<string, { ids: string[]; at: THREE.Matrix4[] }>();
     const probe = new THREE.Object3D();
     const v = new THREE.Vector3();
     const lamps: number[] = [];
     const opened = this.opened(doc);
+    const furnished = doc.objects.filter(
+      (o) => o.type === "building" && !!o.interior,
+    ) as Building[];
+    lightFloors(opened ? [opened] : furnished);
+    this.rooms = furnished.map((b) => {
+      placeObject(probe, b, this.groundAt(b.x, b.z));
+      probe.updateMatrix();
+      return { b, back: probe.matrix.clone().invert() };
+    });
     this.updateInside(opened);
     for (const o of doc.objects) {
       placeObject(probe, o, this.groundAt(o.x, o.z));
@@ -331,7 +348,8 @@ export class TownView {
         if (opened) continue;
         for (const [key, part] of this.buildingGeometry(o, this.showHelpers).parts) {
           let m = merged.get(key);
-          if (!m) merged.set(key, (m = { positions: [], uvs: [], colors: [], owners: [] }));
+          if (!m)
+            merged.set(key, (m = { positions: [], uvs: [], colors: [], indoors: [], owners: [] }));
           for (let i = 0; i < part.positions.length; i += 3) {
             v.set(part.positions[i], part.positions[i + 1], part.positions[i + 2]).applyMatrix4(
               probe.matrix,
@@ -340,6 +358,7 @@ export class TownView {
           }
           for (const u of part.uvs) m.uvs.push(u);
           for (const c of part.colors) m.colors.push(c);
+          for (const i of indoorPlaces(o, part.positions)) m.indoors.push(i);
           m.owners.push([m.positions.length / 9, o.id]);
         }
       } else if (o.type === "scenery") {
@@ -357,7 +376,9 @@ export class TownView {
       }
     }
     for (const [key, m] of merged) {
-      const mesh = new THREE.Mesh(toGeometry(m), this.materials.get(key));
+      const g = toGeometry(m);
+      g.setAttribute("indoors", new THREE.Float32BufferAttribute(m.indoors, 3));
+      const mesh = new THREE.Mesh(g, this.materials.get(key));
       mesh.name = key;
       mesh.userData.owners = m.owners;
       mesh.castShadow = key !== "glass";
@@ -442,6 +463,9 @@ export class TownView {
     ];
   }
 }
+
+/** Casts a shadow and nothing else. */
+const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 const marker = (color: string, kind: "axes" | "arrow" | "box") => {
   const g = new THREE.Group();
