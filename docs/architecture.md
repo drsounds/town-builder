@@ -8,6 +8,7 @@ src/
     doc/            the town as plain data, and the operations that change it
     geometry/       turns the data into triangles, without three.js
     engine/         three.js scene, camera, snapping, pointer handling
+    sky/            date, sun, seasons and weather, as plain data
     play/           walking, driving, traffic and collisions
     store.ts        town (undo, autosave) and UI state
   components/       the HUD
@@ -60,6 +61,13 @@ A `Building` can hold an `interior`: one level per floor, with walls, openings, 
 - `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.
 - Apps with `"scope": "inside"` in their manifest take the toolbar's place while `ui.inside` is set. Shortcuts only have to be unique within a scope.
 - `play/Lift.ts` runs the elevators in Walk.
+
+## Time, seasons and weather
+
+- `core/sky/calendar.ts` turns a date and time into the place of the sun and the moon, and how nature looks that day. `weather.ts` has the kinds of weather and the forecast. Both are pure.
+- `core/sky/clock.ts` runs the clock. The town (`settings.time`) keeps the time it was last set to, and a running clock is written back every half minute, so it isn't an edit every frame. Undo leaves time and weather alone.
+- `engine/Sky.ts` has the light, the sky dome and the fog, and eases from one weather to the next. `Clouds.ts` and `Precipitation.ts` draw around the camera. `Precipitation` takes a height picture from above to keep rain out of the buildings.
+- `engine/weathering.ts` adds snow, wetness, cloud shadows and leaf colours to the materials listed there. A new outdoor material must be added to its list to get snow.
 
 ## Conventions
 

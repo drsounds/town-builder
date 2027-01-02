@@ -4,7 +4,7 @@ import { PlayHud } from "@/components/PlayHud";
 import { registry } from "@/core/apps/catalog";
 import { Engine } from "@/core/engine/Engine";
 import { sampleTown } from "@/core/doc/sample";
-import { toast, town, ui, useStore, type PlayMode } from "@/core/store";
+import { toast, town, ui, useStore, type PlayMode, type Ui } from "@/core/store";
 import { loadAssets } from "@/lib/assets";
 import { cleanAssets, loadTown, saveState, startAutosave } from "@/lib/storage";
 import { openFile } from "@/lib/townActions";
@@ -43,7 +43,7 @@ const onShortcut = (e: KeyboardEvent) => {
   if (!m) return;
   if (m.kind === "tool") ui.patch({ tool: m.id, selection: null, panel: null });
   else if (m.kind === "mode") ui.patch({ mode: m.id as PlayMode, panel: null });
-  else ui.patch({ panel: ui.get().panel === m.id ? null : (m.id as "town" | "view") });
+  else ui.patch({ panel: ui.get().panel === m.id ? null : (m.id as Ui["panel"]) });
 };
 
 export const App = () => {

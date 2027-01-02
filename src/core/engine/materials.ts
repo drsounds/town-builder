@@ -1,10 +1,13 @@
 import * as THREE from "three";
+import type { Nature } from "../sky/calendar";
 import { makeGlow, makeTexture } from "./textures";
+import { weathered } from "./weathering";
 
 type TownMaterial = THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
 
 /** Keys whose mesh colour comes from the vertices. */
-const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit|neon|floor-|paper-|door|glass|art:)/;
+const TINTED =
+  /^(facade-|shopfront|roof|plinth|plaster|kit|scenery|leaves|neon|floor-|paper-|door|glass|art:)/;
 const GROUND = new Set([
   "grass",
   "land",
@@ -16,6 +19,8 @@ const GROUND = new Set([
   "gravel",
   "bed",
 ]);
+
+const SEASONAL = { grass: true, land: true };
 
 /** Posters carry their whole design in their key. */
 const materialName = (key: string) => {
@@ -29,6 +34,7 @@ const materialName = (key: string) => {
  */
 export class Materials {
   private readonly all = new Map<string, TownMaterial>();
+  private grass: Nature["grass"] = [1, 1, 1];
   /** 0 by day, 1 in the dark. */
   night = 0;
   private seeThrough = false;
@@ -69,6 +75,8 @@ export class Materials {
       m.polygonOffsetFactor = -2;
       m.polygonOffsetUnits = -2;
     }
+    weathered(key, m);
+    if (key in SEASONAL) m.color.setRGB(...this.grass);
     this.all.set(key, m);
     this.applySeeThrough(key, m);
     return m;
@@ -78,6 +86,13 @@ export class Materials {
     this.night = night;
     for (const m of this.all.values())
       if ("emissiveMap" in m && m.emissiveMap) m.emissiveIntensity = night;
+  }
+
+  /** Grass and bare land fade and freshen through the year. */
+  setGrass(grass: Nature["grass"]) {
+    this.grass = grass;
+    for (const key in SEASONAL)
+      (this.all.get(key) as THREE.MeshLambertMaterial)?.color.setRGB(...grass);
   }
 
   /** Underground view: the ground turns to glass so that tunnels show. */

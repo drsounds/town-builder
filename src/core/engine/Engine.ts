@@ -14,6 +14,8 @@ import {
   type Ui,
 } from "../store";
 import type { TownDoc, V2 } from "../doc/types";
+import { clock } from "../sky/clock";
+import { weatherAt } from "../sky/weather";
 import { CameraRig } from "./CameraRig";
 import { Overlay } from "./Overlay";
 import { pickAt } from "./selection";
@@ -22,6 +24,7 @@ import { snapPoint, type Snap, type SnapTo } from "./Snapper";
 import { InsideSpace } from "./Inside";
 import { storeysOf } from "../geometry/buildings";
 import { TownView } from "./TownView";
+import { weathering } from "./weathering";
 
 type Finger = { x: number; y: number; id: number };
 
@@ -110,6 +113,8 @@ export class Engine {
       this.space = false;
       this.unshift();
     };
+    document.addEventListener("visibilitychange", this.keepTime);
+    this.unsubscribe.push(() => document.removeEventListener("visibilitychange", this.keepTime));
     window.addEventListener("blur", release);
     this.unsubscribe.push(() => window.removeEventListener("blur", release));
     this.unsubscribe.push(town.subscribe(this.sync), ui.subscribe(this.sync));
@@ -199,10 +204,6 @@ export class Engine {
       this.shown = doc;
       this.view.update(doc);
       if (!old || old.settings !== doc.settings) {
-        this.sky.setHour(doc.settings.timeOfDay);
-        this.view.materials.setNight(this.sky.night);
-        this.view.nightLights.visible = this.sky.night > 0.05;
-        this.view.nightLights.material.opacity = this.sky.night;
         this.play?.setTraffic(doc.settings.traffic);
       }
     }
@@ -354,22 +355,64 @@ export class Engine {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Seconds since the clock was written into the town. */
+  private unsaved = 0;
+  private readonly keepTime = () => {
+    if (document.visibilityState === "hidden") clock.commit();
+  };
+
+  /** Lets time pass, and the sky and the town's surfaces follow. */
+  private weather(seconds: number) {
+    const { sky, view } = this;
+    clock.tick(seconds);
+    this.unsaved += seconds;
+    // Not in the middle of a drawing, and seldom, since it saves the town.
+    if (this.unsaved > 30 && !this.drag) {
+      this.unsaved = 0;
+      clock.commit();
+    }
+    sky.update(seconds, clock.now, weatherAt(town.get().settings.weather, clock.now));
+    if (Math.abs(view.materials.night - sky.night) > 0.002) view.materials.setNight(sky.night);
+    view.nightLights.visible = sky.night > 0.05;
+    view.nightLights.material.opacity = sky.night;
+    view.materials.setGrass(sky.nature.grass);
+    view.setBare(sky.nature.bare);
+    weathering.uSnow.value = sky.settled;
+    weathering.uWet.value = sky.wet;
+    weathering.uShade.value = sky.shade;
+    weathering.uDrift.value.copy(sky.drift);
+    weathering.uFresh.value = sky.nature.fresh;
+    weathering.uTurned.value = sky.nature.turned;
+  }
+
   private frame = (now: number) => {
     if (this.stop) return;
     requestAnimationFrame(this.frame);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const passed = Math.min(1, Math.max(0, now - this.last) / 1000);
+    const dt = Math.min(0.05, passed);
     this.last = now;
+    this.weather(passed);
     this.view.materials.flow(now / 1000);
     if (this.play) {
       this.play.update(dt);
-      this.sky.follow(this.camera, this.play.focus, 90);
+      this.sky.follow(this.camera, this.play.focus, 90, dt, false);
     } else {
       if (this.active?.tick) this.active.tick(dt);
       this.settle();
       this.rig.update(dt);
-      this.sky.follow(this.camera, this.rig.target, this.rig.distance);
+      this.sky.follow(this.camera, this.rig.target, this.rig.distance, dt, true);
       this.overlay.update(this.camera, this.container.clientHeight);
     }
+    // Looking into an open building, rain would fall on its floor.
+    if (this.inside) this.sky.precipitation.hide();
+    this.sky.precipitation.shelter(
+      this.renderer,
+      this.scene,
+      this.camera,
+      [...this.sky.above, this.view.nightLights, this.overlay.root],
+      dt,
+      !!this.play,
+    );
     this.renderer.render(this.scene, this.camera);
   };
 
