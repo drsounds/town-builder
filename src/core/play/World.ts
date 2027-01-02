@@ -9,6 +9,7 @@ import type { Lift } from "./Lift";
 export type Hit = { y: number; normal: THREE.Vector3; distance: number; point: THREE.Vector3 };
 
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** The solid town as one mesh with a BVH: rays are cheap enough to ask many per frame. */
 export class World {
@@ -52,6 +53,14 @@ export class World {
     this.bvh = out.length ? new MeshBVH(g) : null;
   }
 
+  /** Lets the elevators run. Whoever stands in one moves along. */
+  runLifts(dt: number, walker: THREE.Vector3) {
+    for (const l of this.lifts) l.step(dt, walker);
+  }
+  liftWith(walker: THREE.Vector3) {
+    return this.lifts.find((l) => l.holds(walker));
+  }
+
   cast(origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
     let best = this.castTown(origin, dir, far);
     for (const l of this.lifts) {
@@ -89,6 +98,16 @@ export class World {
         };
     }
     return hit;
+  }
+
+  /** How high the ceiling above (x, y, z) is, at most `far` up. */
+  ceiling(x: number, y: number, z: number, far: number): number | null {
+    let best = this.castTown(this.from.set(x, y, z), UP, far)?.y ?? null;
+    for (const l of this.lifts) {
+      const cab = l.ceilingAt(x, y, z);
+      if (cab !== null && cab - y <= far && (best === null || cab < best)) best = cab;
+    }
+    return best;
   }
 
   /** The water around a point. Tunnels below the bed are dry. */

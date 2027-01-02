@@ -1,14 +1,22 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { addPart } from "../doc/insideOps";
+import { readTown } from "../doc/townFile";
 import { emptyTown, IDENTITY, STAIR_KINDS, type Building, type V2 } from "../doc/types";
 import type { Materials } from "../engine/materials";
 import type { TownView } from "../engine/TownView";
 import { buildTown } from "../geometry/buildTown";
 import { rectFootprint, storeysOf } from "../geometry/buildings";
-import { emptyInterior, floorOf, LIFT_SIZE, stairSize, wholeBuilding } from "../geometry/interior";
+import {
+  emptyInterior,
+  floorOf,
+  LIFT_SIZE,
+  liftTurn,
+  stairSize,
+  wholeBuilding,
+} from "../geometry/interior";
 import { Lift } from "./Lift";
-import { Player } from "./Player";
+import { Player, type FirstPerson } from "./Player";
 import { World } from "./World";
 
 const house = (): Building => ({
@@ -49,6 +57,7 @@ const visit = (b: Building, start: V2, y = 0) => {
         {
           matrix: new THREE.Matrix4().makeRotationY(l.ry).setPosition(l.x, 0, l.z),
           color: l.color,
+          from: l.from,
           stops: stops.slice(l.from, l.to + 1),
         },
         new THREE.MeshBasicMaterial(),
@@ -58,13 +67,13 @@ const visit = (b: Building, start: V2, y = 0) => {
     get: () => new THREE.MeshBasicMaterial(),
   } as unknown as Materials);
   player.place(new THREE.Vector3(start[0], y, start[1]), 0);
-  const go = (to: V2, seconds: number) => {
+  const go = (to: V2, seconds: number, first?: FirstPerson) => {
     for (let i = 0; i < seconds * 60; i++) {
-      for (const l of world.lifts) l.step(1 / 60, player.position);
+      world.runLifts(1 / 60, player.position);
       const [x, z] = [to[0] - player.position.x, to[1] - player.position.z];
       const d = Math.hypot(x, z);
       const k = d < 0.15 ? 0 : 1 / d;
-      player.step(1 / 60, x * k, z * k, false, false, world, []);
+      player.step(1 / 60, x * k, z * k, false, false, world, [], first);
     }
   };
   return { player, world, go, stops };
@@ -91,38 +100,39 @@ test("a front door lets you in, and the wall beside it doesn't", () => {
 });
 
 test("every kind of stairs leads to the next floor and back", () => {
-  for (const kind of STAIR_KINDS) {
-    const b = house();
-    for (const level of [0, 1])
-      addPart(b.interior!, "stairs", { level, x: 0, z: 0, ry: 0, kind, color: "#aa8855" });
-    const { player, go, stops } = visit(b, [-5, 0], 0.1);
-    const [l, w] = stairSize(kind, storeysOf(b)[0].h);
-    const route: V2[] =
-      kind === "straight"
-        ? [
-            [-l / 2 - 0.5, 0],
-            [l / 2 + 0.6, 0],
-          ]
-        : kind === "turn"
+  for (const first of [undefined, { yaw: 0, slow: true, crouch: false }])
+    for (const kind of STAIR_KINDS) {
+      const b = house();
+      for (const level of [0, 1])
+        addPart(b.interior!, "stairs", { level, x: 0, z: 0, ry: 0, kind, color: "#aa8855" });
+      const { player, go, stops } = visit(b, [-5, 0], 0.1);
+      const [l, w] = stairSize(kind, storeysOf(b)[0].h);
+      const route: V2[] =
+        kind === "straight"
           ? [
-              [-l / 2 - 0.6, -w / 4],
-              [l / 2 - 0.5, -w / 4],
-              [l / 2 - 0.5, w / 4],
-              [-l / 2 - 0.6, w / 4],
+              [-l / 2 - 0.5, 0],
+              [l / 2 + 0.6, 0],
             ]
-          : [
-              [-1.7, -0.5],
-              ...Array.from({ length: 15 }, (_, i): V2 => {
-                const t = Math.PI + 0.25 + (i / 14) * (Math.PI * 2 - 0.45);
-                return [Math.cos(t) * 0.7, Math.sin(t) * 0.7];
-              }),
-              [-1.8, 0.35],
-            ];
-    for (const p of route) go(p, kind === "spiral" ? 1.2 : 3);
-    expect(player.position.y, `${kind} up`).toBeCloseTo(stops[1], 1);
-    for (const p of route.reverse()) go(p, kind === "spiral" ? 1.2 : 3);
-    expect(player.position.y, `${kind} down`).toBeCloseTo(stops[0], 1);
-  }
+          : kind === "turn"
+            ? [
+                [-l / 2 - 0.6, -w / 4],
+                [l / 2 - 0.5, -w / 4],
+                [l / 2 - 0.5, w / 4],
+                [-l / 2 - 0.6, w / 4],
+              ]
+            : [
+                [-1.7, -0.5],
+                ...Array.from({ length: 15 }, (_, i): V2 => {
+                  const t = Math.PI + 0.25 + (i / 14) * (Math.PI * 2 - 0.45);
+                  return [Math.cos(t) * 0.7, Math.sin(t) * 0.7];
+                }),
+                [-1.8, 0.35],
+              ];
+      for (const p of route) go(p, kind === "spiral" ? 1.2 : 3, first);
+      expect(player.position.y, `${kind} up`).toBeCloseTo(stops[1], 1);
+      for (const p of route.reverse()) go(p, kind === "spiral" ? 1.2 : 3, first);
+      expect(player.position.y, `${kind} down`).toBeCloseTo(stops[0], 1);
+    }
 });
 
 test("an elevator comes, carries you, and keeps its doors shut elsewhere", () => {
@@ -132,8 +142,7 @@ test("an elevator comes, carries you, and keeps its doors shut elsewhere", () =>
   const [lift] = world.lifts;
   go([0, 0], 4);
   expect(lift.holds(player.position)).toBe(true);
-  lift.go(1);
-  lift.go(1);
+  lift.goTo(2);
   go([0, 0], 6);
   expect(player.position.y).toBeCloseTo(stops[2], 1);
   go([4, 0], 3);
@@ -144,4 +153,86 @@ test("an elevator comes, carries you, and keeps its doors shut elsewhere", () =>
   const from = new THREE.Vector3(3, stops[0] + 1, 0);
   const at = world.cast(from, new THREE.Vector3(-1, 0, 0), 5);
   expect(at!.point.x).toBeCloseTo(LIFT_SIZE / 2, 1);
+});
+
+const looking = (yaw = 0, more: Partial<FirstPerson> = {}): FirstPerson => ({
+  yaw,
+  slow: false,
+  crouch: false,
+  ...more,
+});
+
+test("an elevator takes its rider along, and its doors don't shut on anyone", () => {
+  const b = house();
+  addPart(b.interior!, "lifts", { from: 0, to: 3, x: 0, z: 0, ry: 0, color: "#aa8855" });
+  const { player, world, go, stops } = visit(b, [0, 0], 0.1);
+  const [lift] = world.lifts;
+  // In the doorway: it waits.
+  player.place(new THREE.Vector3(0.9, stops[0], 0), 0);
+  lift.goTo(3);
+  go([0.9, 0], 2, looking());
+  expect(lift.y).toBe(stops[0]);
+  go([0, 0], 12, looking());
+  expect(lift.y).toBe(stops[3]);
+  expect(player.position.y).toBeCloseTo(stops[3], 1);
+  expect(lift.passable(3)).toBe(true);
+  // A jump on the way down stays under the cabin's ceiling.
+  lift.goTo(0);
+  let most = 0;
+  for (let i = 0; i < 600; i++) {
+    world.runLifts(1 / 60, player.position);
+    player.step(1 / 60, 0, 0, false, true, world, [], looking());
+    most = Math.max(most, player.position.y - lift.y);
+  }
+  expect(lift.y).toBe(stops[0]);
+  expect(most).toBeGreaterThan(0.2);
+  expect(most).toBeLessThan(0.5);
+  expect(lift.holds(player.position)).toBe(true);
+});
+
+test("elevators turn their doors away from walls, also in saved towns", () => {
+  const b = house();
+  const at = { from: 0, to: 3, x: 8.6, z: 0, color: "#aa8855" };
+  // At the right wall, doors to the right would open into it.
+  const ry = liftTurn(b, { ...at, ry: 0 });
+  expect(Math.cos(ry)).toBeCloseTo(-1);
+  expect(liftTurn(b, { ...at, x: 0, ry: 0 })).toBe(0);
+  addPart(b.interior!, "lifts", { ...at, ry: 0 });
+  const saved = JSON.parse(JSON.stringify({ ...emptyTown(), objects: [b] }));
+  const back = readTown(saved).doc.objects[0] as Building;
+  expect(back.interior!.lifts[0].ry).toBe(ry);
+  const { player, world, go, stops } = visit(back, [4, 0], 0.1);
+  go([8.6, 0], 4, looking());
+  expect(world.lifts[0].holds(player.position)).toBe(true);
+  world.lifts[0].goTo(1);
+  go([8.6, 0], 6, looking());
+  expect(player.position.y).toBeCloseTo(stops[1], 1);
+});
+
+test("in first person you gain speed, glide to a stop, jump and crouch", () => {
+  const { player, world } = visit(house(), [-30, 30], 0.1);
+  const run = (n: number, dx: number, jump = false, first = looking()) => {
+    const from = player.position.x;
+    for (let i = 0; i < n; i++) player.step(1 / 60, dx, 0, false, jump, world, [], first);
+    return ((player.position.x - from) / n) * 60;
+  };
+  run(20, 0);
+  expect(run(1, 1)).toBeLessThan(2);
+  run(40, 1);
+  expect(run(10, 1)).toBeCloseTo(5.8, 0);
+  const ground = player.position.y;
+  // The jump keeps its speed, and lands again.
+  run(1, 0, true);
+  expect(run(15, 0)).toBeGreaterThan(5);
+  expect(player.position.y - ground).toBeGreaterThan(0.6);
+  run(60, 0);
+  expect(player.position.y).toBeCloseTo(ground, 1);
+  expect(run(10, 0)).toBeCloseTo(0, 1);
+  run(30, 1, false, looking(0, { slow: true }));
+  expect(run(10, 1, false, looking(0, { slow: true }))).toBeCloseTo(2.8, 0);
+  run(30, 1, false, looking(0, { crouch: true }));
+  expect(run(10, 1, false, looking(0, { crouch: true }))).toBeCloseTo(2, 0);
+  expect(player.crouched).toBe(true);
+  run(1, 0);
+  expect(player.crouched).toBe(false);
 });

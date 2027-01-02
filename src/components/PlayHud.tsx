@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowDown, ArrowUp, CarFront, LogOut } from "lucide-react";
+import { ArrowLeft, CarFront, LogOut } from "lucide-react";
 import { useState } from "react";
 import { registry } from "@/core/apps/catalog";
 import type { Engine } from "@/core/engine/Engine";
@@ -7,10 +7,12 @@ import { playHud } from "@/core/play/PlayMode";
 import { ui, useStore, type PlayMode } from "@/core/store";
 import { ClockPill } from "./ClockPill";
 import { GlassPanel, HudIconButton } from "./HudControls";
-import { HoldButton, Joystick } from "./Joystick";
+import { HoldButton, Joystick, TapButton } from "./Joystick";
+import { LiftPanel } from "./LiftPanel";
 
 const KEYS = {
-  walk: "WASD to walk, Shift to run, Space to jump, E to get in a car, E and Q up and down in an elevator, V for first person, drag to look",
+  walk: "WASD to walk, Shift to run, Space to jump, E to get in a car, E to send an elevator up, V for first person, drag to look",
+  fps: "WASD to walk, Shift to go slowly, right mouse button or Space to jump, C to crouch, E to use elevators and cars, V for the view from behind, Esc to free the mouse",
   drive:
     "WASD to drive, Space for the handbrake, E to get out, R to recover, V for the driver's view",
   fly: "WASD to fly, Q and E down and up, Shift for speed, drag to look, F to land",
@@ -23,6 +25,7 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
   const [touch] = useState(isTouch);
   const side = useStore(ui, (u) => u.panel === "weather") ? registry.get("weather") : undefined;
   const Side = side?.Panel;
+  const first = mode === "fps";
   return (
     <div
       className="pointer-events-none absolute inset-0 flex flex-col justify-between"
@@ -31,6 +34,18 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           "calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) calc(14px + var(--safe-b)) calc(10px + var(--safe-l))",
       }}
     >
+      {first && (
+        <div aria-hidden className="absolute inset-0 flex items-center justify-center">
+          <span className="h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_0_1.5px_rgb(0_0_0/.55)]" />
+        </div>
+      )}
+      {first && !touch && !hud.looking && (
+        <div className="absolute inset-x-0 top-[36%] flex justify-center">
+          <p className="ui-surface-strong ui-ink rounded-xl px-4 py-2 text-[17px]">
+            Click to look around with the mouse
+          </p>
+        </div>
+      )}
       <div className="flex items-start justify-between">
         <div className="flex flex-wrap items-start gap-2">
           <button
@@ -42,7 +57,7 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           </button>
           <ClockPill />
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-0">
           {registry.byKind("mode").map(({ manifest: m, icon }) => (
             <HudIconButton
               key={m.id}
@@ -72,36 +87,17 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
             {KEYS[mode]}
           </p>
         )}
-        <div className="flex flex-col items-end gap-3">
-          {hud.lift && (
-            <div className="flex gap-2">
-              {(
-                [
-                  ["Down", -1, ArrowDown, hud.lift !== "up"],
-                  ["Up", 1, ArrowUp, hud.lift !== "down"],
-                ] as const
-              ).map(([label, by, Icon, can]) => (
-                <button
-                  key={label}
-                  type="button"
-                  disabled={!can}
-                  onClick={() => engine.ride(by)}
-                  className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg disabled:opacity-40"
-                >
-                  <Icon className="h-5 w-5" /> {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {(hud.canEnter || hud.driving) && mode !== "fly" && (
-            <button
-              type="button"
-              onClick={engine.useCar}
+        <div className="flex flex-col items-end gap-3 [@media(max-height:480px)]:flex-row">
+          {hud.lift && <LiftPanel lift={hud.lift} touch={touch} onGo={engine.ride} />}
+          {(hud.canEnter || hud.driving) && !hud.lift && mode !== "fly" && (
+            <TapButton
+              onTap={engine.useCar}
               className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg"
             >
               {hud.driving ? <LogOut className="h-5 w-5" /> : <CarFront className="h-5 w-5" />}
               {hud.driving ? "Get out" : "Get in"}
-            </button>
+              {!touch && <kbd className="opacity-70">E</kbd>}
+            </TapButton>
           )}
           <div className="flex items-end gap-3">
             {hud.driving && mode !== "fly" && (
@@ -114,7 +110,8 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
               </div>
             )}
             {touch && mode === "drive" && <HoldButton name="brake" label="Brake" />}
-            {touch && mode === "walk" && <HoldButton name="jump" label="Jump" />}
+            {touch && first && <HoldButton name="crouch" label="Crouch" />}
+            {touch && (mode === "walk" || first) && <HoldButton name="jump" label="Jump" />}
             {touch && mode === "fly" && (
               <div className="flex gap-2">
                 <HoldButton name="brake" label="Down" />

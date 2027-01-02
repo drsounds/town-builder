@@ -47,12 +47,35 @@ export const Joystick = () => {
   );
 };
 
-export const HoldButton = ({ label, name }: { label: string; name: "jump" | "brake" }) => {
+/**
+ * A button for while you walk or drive. Browsers give no click to a second
+ * finger while the first one holds the stick, so it reacts to the press.
+ */
+export const TapButton = ({
+  onTap,
+  ...rest
+}: { onTap: () => void } & Omit<React.ComponentProps<"button">, "onClick" | "onPointerDown">) => (
+  <button
+    type="button"
+    onPointerDown={(e) => e.button === 0 && onTap()}
+    // From the keyboard.
+    onClick={(e) => e.detail === 0 && onTap()}
+    {...rest}
+  />
+);
+
+export const HoldButton = ({
+  label,
+  name,
+}: {
+  label: string;
+  name: "jump" | "brake" | "crouch";
+}) => {
   const set = (v: boolean) => touchPad.patch({ [name]: v });
   return (
     <button
       type="button"
-      className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto h-16 w-16 touch-none rounded-full border text-[15px] backdrop-blur-sm"
+      className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto h-16 w-16 touch-none rounded-full border text-[14px] backdrop-blur-sm"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         set(true);

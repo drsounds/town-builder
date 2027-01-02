@@ -1,7 +1,7 @@
 import { Store } from "../store";
 
 /** Buttons and stick the on-screen controls write to (components/PlayHud.tsx). */
-export const touchPad = new Store({ x: 0, y: 0, jump: false, brake: false });
+export const touchPad = new Store({ x: 0, y: 0, jump: false, brake: false, crouch: false });
 export const isTouch = () =>
   typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
@@ -10,6 +10,8 @@ export class Input {
   private readonly keys = new Set<string>();
   lookX = 0;
   lookY = 0;
+  /** The right mouse button, which jumps in first person. */
+  mouseJump = false;
   onKey: (code: string) => void = () => {};
 
   constructor() {
@@ -25,7 +27,10 @@ export class Input {
     this.keys.add(e.code);
   };
   private up = (e: KeyboardEvent) => void this.keys.delete(e.code);
-  private clear = () => this.keys.clear();
+  private clear = () => {
+    this.keys.clear();
+    this.mouseJump = false;
+  };
 
   has = (...codes: string[]) => codes.some((c) => this.keys.has(c));
   private axis = (plus: string[], minus: string[]) =>
@@ -50,7 +55,14 @@ export class Input {
     );
   }
   get jump() {
-    return this.has("Space") || touchPad.get().jump;
+    return this.has("Space") || this.mouseJump || touchPad.get().jump;
+  }
+  get slow() {
+    return this.has("ShiftLeft", "ShiftRight");
+  }
+  /** Not Ctrl: with W it would close the browser's tab. */
+  get crouch() {
+    return this.has("KeyC") || touchPad.get().crouch;
   }
   get brake() {
     return this.has("Space") || touchPad.get().brake;
@@ -77,6 +89,6 @@ export class Input {
     window.removeEventListener("keydown", this.down);
     window.removeEventListener("keyup", this.up);
     window.removeEventListener("blur", this.clear);
-    touchPad.set({ x: 0, y: 0, jump: false, brake: false });
+    touchPad.set({ x: 0, y: 0, jump: false, brake: false, crouch: false });
   }
 }
