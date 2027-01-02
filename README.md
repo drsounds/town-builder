@@ -62,6 +62,14 @@ Press the clock at the top to open **Time and weather** (or C while building). I
 
 These follow [soarfulness](https://github.com/drsounds/soarfulness). They only change how the town looks here, not the exported `.glb`.
 
+## Sound
+
+Steps follow what you walk on, and cars, doors, water, elevators, the weather, birds and crickets have their sounds too. Inside a building, what is outside sounds muffled, and the other way around.
+
+Sound starts with your first press. Turn it off and on with the speaker button while you walk or drive, with M anywhere, or under **View**, where you also set the volume.
+
+All recordings come from [freesound.org](https://freesound.org) and are in the public domain (CC0). They are listed in [docs/sounds.md](docs/sounds.md).
+
 ## Controls
 
 Dragging with one finger or the left mouse button always moves the view, whichever tool is picked.

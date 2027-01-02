@@ -496,7 +496,7 @@ export class Engine {
       this.overlay.update(this.camera, this.container.clientHeight);
       // From up here the town is heard from a distance.
       const near = THREE.MathUtils.clamp(70 / this.rig.distance, 0.25, 1) * 0.6;
-      playAir(this.air, { volume: near, cover: !!this.inside });
+      playAir(this.air, { volume: near, cover: this.inside ? 0.4 : 0 });
       sounds.frame(this.camera, !!this.inside);
     }
     // Looking into an open building, rain would fall on its floor.

@@ -30,14 +30,14 @@ export const airLevels = ({ weather: w, nature, night, traffic }: Air) => {
 /** Plays the weather, the birds and the town's hum. Goes on for as long as it is called. */
 export const playAir = (
   air: Air,
-  /** `cover` is a roof close by that the rain falls on, `above` how high up in the air you are. */
-  { volume = 1, cover = false, above = 0 } = {},
+  /** `cover` is how near the roof is that the rain falls on, `above` how high up in the air you are. */
+  { volume = 1, cover = 0, above = 0 } = {},
 ) => {
   const level = airLevels(air);
   const high = Math.min(1, above / 120);
   const low = 1 - high * 0.8;
   sounds.hold("rain", "air", undefined, { volume: level.rain * volume * (cover ? 0.5 : 1) });
-  if (cover) sounds.hold("rain-roof", "air", undefined, { volume: level.rain * volume });
+  sounds.hold("rain-roof", "air", undefined, { volume: level.rain * volume * cover });
   sounds.hold("wind", "air", undefined, {
     volume: (level.wind + high * 0.25) * volume,
     rate: 0.9 + air.weather.wind * 0.25,

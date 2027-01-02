@@ -115,8 +115,9 @@ export class Soundscape {
         }
     }
     const floor = flying ? Math.max(0, focus.y) : 0;
-    // In a car, rain drums on its roof.
-    playAir(air, { cover: indoors || this.cover || (!!car && !flying), above: floor });
+    // In a car, rain drums right overhead. Inside a building it is further off.
+    const cover = flying ? 0 : car ? 1 : indoors ? 0.4 : this.cover ? 0.7 : 0;
+    playAir(air, { cover, above: floor });
     sounds.hold("waves", "air", undefined, {
       volume: this.shore * (0.35 + air.weather.wind * 0.4),
     });

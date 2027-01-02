@@ -10,6 +10,7 @@ src/
     engine/         three.js scene, camera, snapping, pointer handling
     sky/            date, sun, seasons and weather, as plain data
     play/           walking, driving, traffic and collisions
+    audio/          the sound player, what makes which sound, and the files
     store.ts        town (undo, autosave) and UI state
   components/       the HUD
   lib/              storage, files, .glb import and export
@@ -74,6 +75,13 @@ The `fps` mode is the same `PlaySession` as Walk with another camera and another
 - `core/sky/clock.ts` runs the clock. The town (`settings.time`) keeps the time it was last set to, and a running clock is written back every half minute, so it isn't an edit every frame. Undo leaves time and weather alone.
 - `engine/Sky.ts` has the light, the sky dome and the fog, and eases from one weather to the next. `Clouds.ts` and `Precipitation.ts` draw around the camera. `Precipitation` takes a height picture from above to keep rain out of the buildings.
 - `engine/weathering.ts` adds snow, wetness, cloud shadows and leaf colours to the materials listed there. A new outdoor material must be added to its list to get snow.
+
+## Sound
+
+- `core/audio/sounds.ts` plays the files with Web Audio. `sounds.play(name, at?)` plays one once. `sounds.hold(name, key, at?)` keeps a loop going for as long as it is called every frame. Both do nothing in tests and before the first press.
+- `core/audio/ambience.ts` gives the loudness of rain, wind, birds and traffic from the sky, and is used in every mode.
+- `core/audio/Soundscape.ts` plays what happens in Walk, FPS, Drive and Fly. It mostly watches the player, the cars and the elevators, so those know nothing of sound.
+- To add a sound, put the file in `files/`, add it to `SOUNDS`, and list its source in [sounds.md](sounds.md). Only CC0.
 
 ## Light inside buildings
 

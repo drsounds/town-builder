@@ -39,9 +39,9 @@ export const SOUNDS = {
   "car-door": { gain: 0.5, near: 4, vary: 0.05, where: "outside" },
   "car-horn": { gain: 0.45, near: 8, also: ["car-horn-2"], vary: 0.06, where: "outside" },
 
-  rain: { gain: 0.9, loop: 13, where: "outside" },
-  "rain-roof": { gain: 0.8, loop: 11 },
-  wind: { gain: 0.8, loop: 18, where: "outside" },
+  rain: { gain: 0.6, loop: 13, where: "outside" },
+  "rain-roof": { gain: 0.45, loop: 11 },
+  wind: { gain: 0.6, loop: 18, where: "outside" },
   thunder: { gain: 1, also: ["thunder-2", "thunder-3"], vary: 0.1, where: "outside" },
   birds: { gain: 0.9, loop: 23, where: "outside" },
   crickets: { gain: 0.35, loop: 11, where: "outside" },
@@ -100,6 +100,8 @@ const move = (p: AudioParam, to: number, now: number, seconds: number) =>
 export class Sounds {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** The last stop before the speakers. */
+  private out!: AudioNode;
   private walls!: Record<"outside" | "inside", BiquadFilterNode>;
   private readonly buffers = new Map<string, AudioBuffer | "loading">();
   private readonly loops = new Map<SoundName, Map<unknown, Voice>>();
@@ -142,7 +144,7 @@ export class Sounds {
   private get volume() {
     const { sound, volume } = ui.get();
     // Ears hear loudness in steps of the same ratio, so the slider is squared.
-    return sound ? volume * volume : 0;
+    return sound ? 1.6 * volume * volume : 0;
   }
 
   private open() {
@@ -150,7 +152,7 @@ export class Sounds {
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     // Keeps a crash on top of rain and engines from clipping.
-    const limit = ctx.createDynamicsCompressor();
+    const limit = (this.out = ctx.createDynamicsCompressor());
     limit.threshold.value = -12;
     limit.ratio.value = 8;
     this.master.connect(limit).connect(ctx.destination);
