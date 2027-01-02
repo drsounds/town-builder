@@ -31,7 +31,7 @@ export class Engine {
   private gesture: { d: number; a: number; x: number; y: number } | null = null;
   private drag: {
     id: number;
-    kind: "tool" | "orbit" | "pan" | "look";
+    kind: "tool" | "orbit" | "pan" | "zoom" | "look";
     x: number;
     y: number;
     /** Still a tap on the view, not a drag. */
@@ -85,6 +85,10 @@ export class Engine {
     on(el, "pointerleave", () => this.overlay.marker(null));
     on(el, "wheel", this.wheel, { passive: false });
     on(el, "contextmenu", (e) => e.preventDefault());
+    // The middle button would start the browser's own scrolling.
+    on(el, "mousedown", (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
     on(window, "keydown", this.key);
     on(window, "keyup", (e) => {
       if (e.code === "Space") this.space = false;
@@ -353,7 +357,8 @@ export class Engine {
   private down = (e: PointerEvent) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, id: e.pointerId });
-    if (this.gizmo.dragging || (this.gizmo.object && this.gizmo.axis)) return;
+    // The gizmo takes the left button only, so the view can still turn from on top of it.
+    if (this.gizmo.dragging || (e.button === 0 && this.gizmo.object && this.gizmo.axis)) return;
     try {
       this.renderer.domElement.setPointerCapture(e.pointerId);
     } catch {
@@ -373,13 +378,19 @@ export class Engine {
     if (this.fingers.size > 1) return;
     this.settle();
     const draws = e.button === 0 && !this.space && isDrawing(ui.get());
-    const kind = e.button === 2 ? "orbit" : draws ? "tool" : "pan";
+    const kind = e.button === 0 ? (draws ? "tool" : "pan") : this.viewDrag(e);
     const tap = e.button === 0 && !draws && !this.space;
     this.drag = { id: e.pointerId, kind, x: e.clientX, y: e.clientY, tap };
     if (!draws) return;
     this.before ??= town.get();
     if (this.active?.down?.(this.pointer(e)) === "pan") this.drag.kind = "pan";
   };
+
+  /** As in Blender: the middle button turns the view, with Shift moves it, with Ctrl zooms. */
+  private viewDrag(e: PointerEvent) {
+    if (e.button !== 1) return "orbit";
+    return e.ctrlKey ? "zoom" : e.shiftKey ? "pan" : "orbit";
+  }
 
   private move = (e: PointerEvent) => {
     const finger = this.fingers.get(e.pointerId);
@@ -405,6 +416,7 @@ export class Engine {
       this.drag.tap = false;
     if (this.drag.kind === "orbit") this.rig.orbit(dx, dy);
     else if (this.drag.kind === "pan") this.rig.pan(dx, dy, this.container.clientHeight);
+    else if (this.drag.kind === "zoom") this.rig.zoom(Math.exp(dy * 0.006));
     else this.active?.move?.(this.pointer(e));
   };
 
@@ -459,8 +471,10 @@ export class Engine {
   private wheel = (e: WheelEvent) => {
     e.preventDefault();
     if (this.play) return;
+    // With Shift held, which keeps a tool on, browsers turn the wheel sideways.
+    const delta = e.deltaY || (e.shiftKey ? e.deltaX : 0);
     this.rig.zoom(
-      Math.exp(THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0016),
+      Math.exp(THREE.MathUtils.clamp(delta, -120, 120) * 0.0016),
       this.ground(e.clientX, e.clientY),
     );
   };

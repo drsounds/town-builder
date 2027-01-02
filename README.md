@@ -38,6 +38,7 @@ Dragging with one finger or the left mouse button always moves the view, whichev
 - **Several in a row:** hold Shift, or press “Keep on” on a phone.
 - **Stop:** press the button again, or Escape.
 - **Turn and zoom:** two or three fingers, or the right mouse button and the wheel.
+- **Mouse, as in Blender:** the middle button turns the view, Shift + middle moves it, and Ctrl + middle (up is closer) or the wheel zooms. These also work with a tool on, between the points of a drawing.
 - **Straight angles:** hold Alt while drawing lines, for steps of 15 degrees.
 
 With Select, a tap picks things without pressing anything first.
