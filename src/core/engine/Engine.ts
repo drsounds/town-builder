@@ -7,6 +7,7 @@ import { isDrawing, toast, town, ui, type PlayMode, type Selection } from "../st
 import type { TownDoc, V2 } from "../doc/types";
 import { CameraRig } from "./CameraRig";
 import { Overlay } from "./Overlay";
+import { pickAt } from "./selection";
 import { Sky } from "./Sky";
 import { snapPoint, type Snap, type SnapTo } from "./Snapper";
 import { TownView } from "./TownView";
@@ -452,9 +453,11 @@ export class Engine {
     else if (tap && !this.play) this.tapped(e);
   };
 
-  /** A tap while drags move the view. */
+  /** A tap while drags move the view picks what is under it, whichever tool was on. */
   private tapped(e: PointerEvent) {
-    if (this.active?.tap) return this.active.tap(this.pointer(e));
+    const selection = pickAt(this, this.pointer(e));
+    if (selection) return ui.patch({ tool: "select", selection, panel: null });
+    if (ui.get().selection || ui.get().tool === "select") return ui.patch({ selection: null });
     const action = this.registry.get(ui.get().tool)?.manifest.action;
     if (action) toast(`Press “${action}” first.`);
   }

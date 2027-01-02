@@ -55,8 +55,6 @@ export interface Tool {
   down?(p: ToolPointer): void | "pan";
   move?(p: ToolPointer): void;
   up?(p: ToolPointer): void;
-  /** A tap while the tool isn't armed. Without this, the tap explains how to arm it. */
-  tap?(p: ToolPointer): void;
   /** A drawing of several taps is under way. */
   readonly busy?: boolean;
   /** Drops the unfinished drawing. */
