@@ -41,7 +41,17 @@ export const footprintWorld = (b: Building): Ring => {
 
 export type BuildingLook = Pick<
   Building,
-  "style" | "form" | "floors" | "roof" | "shop" | "color" | "roofColor" | "accent" | "basements"
+  | "style"
+  | "form"
+  | "floors"
+  | "roof"
+  | "shop"
+  | "color"
+  | "roofColor"
+  | "accent"
+  | "accent2"
+  | "neon"
+  | "basements"
 >;
 
 export const PALETTES: Record<
@@ -99,7 +109,7 @@ export const PALETTES: Record<
     floors: [9, 20],
     roof: ["flat", "spire", "dome"],
     accents: ["#35e0ff", "#7dffcf", "#8f9bff", "#ffffff"],
-    forms: ["twist", "taper", "steps", "dome", "taper", "twist"],
+    forms: ["twist", "taper", "steps", "dome", "capsule", "lookout"],
   },
   retrofuture: {
     walls: ["#c9a46a", "#5fa39a", "#b9c0c4", "#b5533f", "#d8cfae"],
@@ -107,7 +117,7 @@ export const PALETTES: Record<
     floors: [5, 12],
     roof: ["spire", "dome"],
     accents: ["#ffb02e", "#ff5a36", "#6dff9a", "#4fd1ff"],
-    forms: ["rocket", "steps", "taper", "saucer", "block"],
+    forms: ["rocket", "steps", "lookout", "saucer", "capsule", "discs"],
   },
   cyberpunk: {
     walls: ["#6d7590", "#5f747e", "#7d6a84", "#7b7f85"],
@@ -115,7 +125,7 @@ export const PALETTES: Record<
     floors: [8, 20],
     roof: ["flat", "flat", "spire"],
     accents: ["#ff2fa0", "#19e6ff", "#b04bff", "#ffe23a", "#3dff8b"],
-    forms: ["block", "steps", "pods", "pods", "taper"],
+    forms: ["block", "steps", "pods", "pods", "taper", "discs"],
   },
   spaceage: {
     walls: ["#f4efe2", "#f0d9b0", "#e9eef0", "#e8b9a0"],
@@ -125,9 +135,18 @@ export const PALETTES: Record<
     accents: ["#ff7a2e", "#2fd0c0", "#ffc93c", "#ff5d73"],
     forms: ["saucer", "dome", "block", "saucer", "steps"],
   },
+  neonoir: {
+    walls: ["#8b929a", "#757c86", "#948f8a", "#69737d"],
+    roofs: ["#5f6871", "#4d545d", "#747b82"],
+    floors: [10, 22],
+    roof: ["dome", "flat", "spire"],
+    accents: ["#b56bff", "#3fd6ff", "#ffa63d", "#ff4fb8", "#4dffc3"],
+    forms: ["capsule", "discs", "lookout", "capsule", "discs", "steps"],
+  },
 };
 
-export type Mix = "downtown" | "old-town" | "houses" | "industry" | "cyberpunk" | "future";
+export type Mix =
+  "downtown" | "old-town" | "houses" | "industry" | "cyberpunk" | "future" | "neonoir";
 export const MIXES: Record<
   Mix,
   {
@@ -180,6 +199,13 @@ export const MIXES: Record<
     depth: [14, 18],
     gap: [3, 8],
   },
+  neonoir: {
+    label: "Neon noir",
+    styles: ["neonoir", "neonoir", "neonoir", "cyberpunk"],
+    width: [17, 25],
+    depth: [16, 21],
+    gap: [1, 5],
+  },
 };
 
 const between = (r: [number, number], rnd: () => number) => r[0] + (r[1] - r[0]) * rnd();
@@ -198,6 +224,9 @@ export const randomLook = (style: BuildingStyle, rnd: () => number): BuildingLoo
     accent: p.accents ? pick(p.accents, rnd) : "#35e0ff",
   };
 };
+
+/** Light colours to choose from where the style has none of its own. */
+export const NEON_COLORS = ["#ff2bd6", "#35e0ff", "#b56bff", "#ffa63d", "#3dff8b"];
 
 /** Lines an enclosure's streets with buildings. Returns how many fitted. */
 export const autoBuild = (

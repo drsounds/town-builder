@@ -14,6 +14,8 @@ export const buildingSettings = kept<BuildingLook & { vary: boolean; outline: "r
     color: PALETTES.brick.walls[0],
     roofColor: PALETTES.brick.roofs[0],
     accent: "#35e0ff",
+    accent2: "",
+    neon: "usual",
     vary: true,
     outline: "rect",
   },

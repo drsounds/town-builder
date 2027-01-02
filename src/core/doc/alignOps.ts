@@ -50,6 +50,8 @@ export const alignBuilding = (
   lines: SidewalkLine[],
   { reach, others = [], turn: most = Math.PI }: Options,
 ): Spot | null => {
+  // A bridge goes where it was drawn, from tower to tower.
+  if (b.form === "skybridge") return null;
   const size = Math.max(...ringOf(b).map((p) => dist(p, [b.x, b.z])));
   let best: { spot: Spot; line: SidewalkLine } | null = null;
   let least = Infinity;

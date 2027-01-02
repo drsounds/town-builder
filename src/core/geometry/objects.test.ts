@@ -106,3 +106,33 @@ test("a high saucer leaves room to walk under it", () => {
       if (y > 0 && y < 2.2) expect(Math.hypot(x / 20, z / 12)).toBeLessThan(0.25);
     }
 });
+
+test("neon is chosen for each building: none, more, or what comes with it", () => {
+  const count = (b: Partial<Building>, key = "neon") =>
+    (buildingMesh({ ...base, floors: 12, ...b }).parts.get(key)?.positions.length ?? 0) / 9;
+  for (const style of BUILDING_STYLES)
+    for (const form of BUILDING_FORMS) {
+      for (const key of ["neon", "neon-sign", "glow"])
+        expect(count({ style, form, neon: "none" }, key)).toBe(0);
+      expect(count({ style, form, neon: "full" })).toBeGreaterThan(count({ style, form }) - 1);
+    }
+  expect(count({ style: "brick" })).toBe(0);
+  expect(count({ style: "brick", neon: "arches" })).toBeGreaterThan(100);
+  expect(count({ style: "brick", neon: "rings" })).toBeGreaterThan(20);
+  expect(count({ style: "neonoir", form: "capsule" })).toBeGreaterThan(300);
+});
+
+test("a skybridge leaves the street under it free", () => {
+  const m = buildingMesh({
+    ...base,
+    style: "neonoir",
+    form: "skybridge",
+    floors: 5,
+    footprint: rectFootprint(40, 5),
+  });
+  for (const p of m.parts.values())
+    for (let i = 0; i < p.positions.length; i += 3) {
+      const [x, y] = p.positions.slice(i, i + 2);
+      if (y < 5) expect(Math.abs(x)).toBeGreaterThan(17);
+    }
+});

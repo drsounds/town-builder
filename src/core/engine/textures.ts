@@ -471,6 +471,46 @@ const cyber =
         }
       }
   };
+// Neon noir walls: dark ribbons of glass all along each floor, four bays by
+// four floors, with about half of the rooms lit and lamps in their ceilings.
+const ROOM_LIGHT = ["#ffcf7d", "#ffdc9c", "#f2b55c", "#dfe6c8"];
+const ribbon =
+  (glow: boolean): Paint =>
+  (c, w, h) => {
+    const rnd = random(41);
+    const s = w / 4;
+    fill(c, glow ? "#000" : "#dcdcdc", 0, 0, w, h);
+    for (let y = 0; y < 4; y++) {
+      const py = y * s;
+      if (!glow) {
+        fill(c, "#a8a8a8", 0, py + s - 2, w, 2);
+        fill(c, "#f2f2f2", 0, py, w, 1);
+        fill(c, "#4a5058", 0, py + 7, w, s - 15);
+      }
+      let lit = rnd() > 0.5;
+      for (let x = 0; x < 12; x++) {
+        // Rooms are a few panes wide.
+        if (rnd() > 0.6) lit = rnd() > 0.45;
+        const px = (x * w) / 12;
+        const pane = w / 12 - 1;
+        const tone = ROOM_LIGHT[Math.floor(rnd() * ROOM_LIGHT.length)];
+        if (!glow) fill(c, lit ? "#8f9a9c" : "#2c3540", px + 1, py + 8, pane, s - 17);
+        else if (lit) {
+          fill(c, tone, px + 1, py + 8, pane, s - 17);
+          fill(c, "rgba(70,40,10,.45)", px + 1, py + s - 15, pane, 6);
+          if (rnd() > 0.6) fill(c, "#fffbe8", px + 2, py + 10, pane - 2, 1);
+        }
+      }
+    }
+  };
+/** Bright along the middle, for the shine around a neon tube. */
+const shine: Paint = (c, w, h) => {
+  for (let y = 0; y < h; y++) {
+    const k = 1 - Math.abs((y + 0.5) / h - 0.5) * 2;
+    const v = Math.round(255 * k ** 2.6);
+    fill(c, `rgb(${v},${v},${v})`, 0, y, w, 1);
+  }
+};
 /** A board of made-up glyphs, tinted by the building's light colour. */
 const neonSign: Paint = (c, w, h, rnd) => {
   fill(c, "#1c1c22", 0, 0, w, h);
@@ -548,6 +588,8 @@ export const makeTexture = (key: string): THREE.Texture | null => {
   if (/^(art|neon):/.test(key)) return posterTexture(key);
   if (key === "shopfront") return canvas(128, 64, shop);
   if (key === "facade-cyberpunk") return canvas(128, 128, cyber(false));
+  if (key === "facade-neonoir") return canvas(192, 192, ribbon(false));
+  if (key === "glow") return canvas(4, 64, shine);
   if (key === "neon-sign") return canvas(32, 128, neonSign);
   const f = key.startsWith("facade-") ? FACADES[key.slice(7)] : undefined;
   if (f) return canvas(64, 64, facade(f));
@@ -558,6 +600,7 @@ export const makeTexture = (key: string): THREE.Texture | null => {
 export const makeGlow = (key: string): THREE.Texture | null => {
   if (key === "shopfront") return canvas(128, 64, shopGlow);
   if (key === "facade-cyberpunk") return canvas(128, 128, cyber(true));
+  if (key === "facade-neonoir") return canvas(192, 192, ribbon(true));
   const f = key.startsWith("facade-") ? FACADES[key.slice(7)] : undefined;
   return f ? canvas(64, 64, facadeGlow(f)) : null;
 };

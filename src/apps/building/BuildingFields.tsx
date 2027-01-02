@@ -1,7 +1,7 @@
 import { Choice, Row, Stepper, Swatches, Toggle } from "@/components/controls";
-import { PALETTES, type BuildingLook } from "@/core/doc/objectOps";
+import { NEON_COLORS, PALETTES, type BuildingLook } from "@/core/doc/objectOps";
 import { MOST_BASEMENTS } from "@/core/geometry/buildings";
-import type { BuildingForm, BuildingStyle, RoofType } from "@/core/doc/types";
+import type { BuildingForm, BuildingStyle, NeonLights, RoofType } from "@/core/doc/types";
 
 const STYLES: [BuildingStyle, string][] = [
   ["brick", "Brick"],
@@ -14,6 +14,7 @@ const STYLES: [BuildingStyle, string][] = [
   ["retrofuture", "Retro sci-fi"],
   ["cyberpunk", "Cyberpunk"],
   ["spaceage", "Space age"],
+  ["neonoir", "Neon noir"],
 ];
 const FORMS: [BuildingForm, string][] = [
   ["block", "Straight"],
@@ -24,6 +25,10 @@ const FORMS: [BuildingForm, string][] = [
   ["dome", "Dome"],
   ["saucer", "Saucer"],
   ["rocket", "Rocket"],
+  ["capsule", "Capsule"],
+  ["discs", "Stacked rings"],
+  ["lookout", "Lookout"],
+  ["skybridge", "Skybridge"],
 ];
 const ROOFS: [RoofType, string][] = [
   ["flat", "Flat"],
@@ -33,7 +38,19 @@ const ROOFS: [RoofType, string][] = [
   ["spire", "Spire"],
 ];
 /** Shapes that end in a roof of their own. */
-const ROOFED: BuildingForm[] = ["dome", "saucer", "rocket"];
+const ROOFED: BuildingForm[] = ["dome", "saucer", "rocket", "capsule", "lookout", "skybridge"];
+const NEON: [NeonLights, string][] = [
+  ["usual", "Usual"],
+  ["rings", "Rings"],
+  ["arches", "Arches"],
+  ["full", "Both"],
+  ["none", "None"],
+];
+
+/** Whether a light colour shows anywhere on it. */
+const shines = ({ style, form, neon = "usual" }: BuildingLook) =>
+  neon !== "none" &&
+  (neon !== "usual" || !!PALETTES[style].accents || ROOFED.includes(form) || form === "discs");
 
 /** The look of a building, for the tool and for the selected building. */
 export const BuildingFields = ({
@@ -65,7 +82,7 @@ export const BuildingFields = ({
         onChange={(floors) => onChange({ floors })}
       />
     </Row>
-    {value.form !== "saucer" && (
+    {value.form !== "saucer" && value.form !== "skybridge" && (
       <Row label="Basements">
         <Stepper
           value={value.basements ?? 1}
@@ -81,11 +98,13 @@ export const BuildingFields = ({
         <Choice value={value.roof} options={ROOFS} onChange={(roof) => onChange({ roof })} />
       </Row>
     )}
-    <Toggle
-      label="Shop at street level"
-      value={value.shop}
-      onChange={(shop) => onChange({ shop })}
-    />
+    {value.form !== "skybridge" && (
+      <Toggle
+        label="Shop at street level"
+        value={value.shop}
+        onChange={(shop) => onChange({ shop })}
+      />
+    )}
     <Row label="Walls">
       <Swatches
         value={value.color}
@@ -102,15 +121,32 @@ export const BuildingFields = ({
         label="Roof colour"
       />
     </Row>
-    {PALETTES[value.style].accents && (
-      <Row label="Lights">
-        <Swatches
-          value={value.accent}
-          colors={PALETTES[value.style].accents!}
-          onChange={(accent) => onChange({ accent })}
-          label="Light colour"
-        />
-      </Row>
+    <Row label="Neon" stack>
+      <Choice
+        value={value.neon ?? "usual"}
+        options={NEON}
+        onChange={(neon) => onChange({ neon })}
+      />
+    </Row>
+    {shines(value) && (
+      <>
+        <Row label="Lights">
+          <Swatches
+            value={value.accent}
+            colors={PALETTES[value.style].accents ?? NEON_COLORS}
+            onChange={(accent) => onChange({ accent })}
+            label="Light colour"
+          />
+        </Row>
+        <Row label="Second light">
+          <Swatches
+            value={value.accent2 || value.accent}
+            colors={PALETTES[value.style].accents ?? NEON_COLORS}
+            onChange={(accent2) => onChange({ accent2 })}
+            label="Second light colour"
+          />
+        </Row>
+      </>
     )}
   </>
 );

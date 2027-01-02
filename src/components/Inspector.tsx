@@ -8,7 +8,7 @@ import { SHAPE_COLORS } from "@/apps/nodes/NodesPanel";
 import { duplicate } from "@/apps/select/SelectTool";
 import { gizmoMode } from "@/apps/select/settings";
 import { alignBuilding } from "@/core/doc/alignOps";
-import { randomLook } from "@/core/doc/objectOps";
+import { NEON_COLORS, randomLook } from "@/core/doc/objectOps";
 import { normalizeRoads, splitEdge } from "@/core/doc/roadOps";
 import { setNodeHeight } from "@/core/doc/terrainOps";
 import {
@@ -19,6 +19,7 @@ import {
   type TownDoc,
   type TownObject,
 } from "@/core/doc/types";
+import { hasNeon } from "@/core/engine/neon";
 import { removeSelection } from "@/core/engine/remove";
 import { townSidewalks } from "@/core/geometry/sidewalks";
 import { SCENERY, SHAPES } from "@/core/geometry/objects";
@@ -35,6 +36,7 @@ import {
   Stepper,
   Swatches,
   TextField,
+  Toggle,
 } from "./controls";
 import { GlassPanel } from "./HudControls";
 
@@ -251,6 +253,25 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
             onChange={(color) => set({ color })}
           />
         </Row>
+      )}
+      {o.type === "model" && hasNeon(o.asset) && (
+        <>
+          <Toggle
+            label="Own neon colour"
+            value={!!o.neon}
+            onChange={(on) => set({ neon: on ? NEON_COLORS[0] : undefined })}
+          />
+          {o.neon && (
+            <Row label="Neon">
+              <Swatches
+                value={o.neon}
+                colors={NEON_COLORS}
+                label="Neon colour"
+                onChange={(neon) => set({ neon })}
+              />
+            </Row>
+          )}
+        </>
       )}
       <Properties o={o} />
     </>

@@ -3,6 +3,7 @@ import {
   BUILDING_STYLES,
   emptyTown,
   FLOORINGS,
+  NEON_LIGHTS,
   OPENING_KINDS,
   POSTER_DESIGNS,
   STAIR_KINDS,
@@ -196,6 +197,8 @@ const readObject = (o: Loose): TownObject | null => {
         color: color(o.color, "#d9c9a8"),
         roofColor: color(o.roofColor, "#6a5a50"),
         accent: color(o.accent, "#35e0ff"),
+        ...(o.accent2 ? { accent2: color(o.accent2, "#ff2fa0") } : {}),
+        ...(o.neon ? { neon: oneOf(o.neon, NEON_LIGHTS, "usual") } : {}),
         footprint,
         ...(isObject(o.interior) ? { interior: readInterior(o.interior) } : {}),
       };
@@ -222,7 +225,13 @@ const readObject = (o: Loose): TownObject | null => {
       return { ...base, type: "spawn", spawn: oneOf(o.spawn, ["player", "car"], "player") };
     case "model": {
       const asset = ident(o.asset);
-      return asset ? { ...base, type: "model", asset } : null;
+      if (!asset) return null;
+      return {
+        ...base,
+        type: "model",
+        asset,
+        ...(o.neon ? { neon: color(o.neon, "#ff2bd6") } : {}),
+      };
     }
     default:
       return null;

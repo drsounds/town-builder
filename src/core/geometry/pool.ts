@@ -115,7 +115,7 @@ export const poolMesh = (outline: Ring, h: PoolLevels, color: string): MeshBuild
       const mid = add(lerp2(a, b, (i + 0.5) / n), into, 0.012);
       const d = norm(sub(b, a));
       const y = h.water - 0.45;
-      upright("neon", [add(mid, d, -0.16), add(mid, d, 0.16)], y - 0.16, y, into, [0.75, 1, 1]);
+      upright("shade", [add(mid, d, -0.16), add(mid, d, 0.16)], y - 0.16, y, into, [0.75, 1, 1]);
     }
   }
 

@@ -59,8 +59,9 @@ describe("storeys", () => {
         for (const floors of [1, 4, 15])
           for (const shop of [true, false]) {
             const s = storeysOf({ ...base, style, form, floors, shop });
-            // A low flying saucer is too thin to stand in.
-            if (form !== "saucer" || floors > 1) expect(s.length).toBeGreaterThan(0);
+            // A low flying saucer or lookout is too thin to stand in.
+            if ((form !== "saucer" && form !== "lookout") || floors > 1)
+              expect(s.length).toBeGreaterThan(0);
             if (form === "block") expect(s.length).toBeGreaterThanOrEqual(floors - 1);
             s.forEach((t, i) => {
               if (i) expect(t.y).toBeGreaterThanOrEqual(s[i - 1].y + s[i - 1].h - 0.01);

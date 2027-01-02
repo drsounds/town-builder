@@ -6,25 +6,29 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 
 ## What you can build
 
-| Tool     | What it does                                                                                                  |
-| -------- | ------------------------------------------------------------------------------------------------------------- |
-| Select   | Pick, move, turn, scale and edit anything                                                                     |
-| Street   | Streets, avenues, alleys, roads and highways with raised sidewalks, on the ground, as skyroads or underground |
-| Bridge   | Bridges that climb over water and streets                                                                     |
-| Land     | In a town that starts as open water: draws the land, or turns it back into water                              |
-| Water    | Rivers, ponds and basins. Streets and paths across them become bridges                                        |
-| Jetty    | Bathing jetties with ladders and stairs down into the water                                                   |
-| Path     | Footpaths over grass                                                                                          |
-| Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings               |
-| Building | Buildings from their outline, in everyday, futuristic, retro sci-fi, cyberpunk and space age styles           |
-| Scenery  | Trees, lamps, benches and more, alone or in rows                                                              |
-| Elevate  | Raises, lowers, levels and smooths the ground with the streets and buildings on it                            |
-| Objects  | Empty nodes with an id and custom properties, spawn points, basic shapes and imported `.glb` models           |
-| Erase    | Removes what it touches                                                                                       |
+| Tool     | What it does                                                                                                   |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| Select   | Pick, move, turn, scale and edit anything                                                                      |
+| Street   | Streets, avenues, alleys, roads and highways with raised sidewalks, on the ground, as skyroads or underground  |
+| Bridge   | Bridges that climb over water and streets                                                                      |
+| Land     | In a town that starts as open water: draws the land, or turns it back into water                               |
+| Water    | Rivers, ponds and basins. Streets and paths across them become bridges                                         |
+| Jetty    | Bathing jetties with ladders and stairs down into the water                                                    |
+| Path     | Footpaths over grass                                                                                           |
+| Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings                |
+| Building | Buildings from their outline, in everyday, futuristic, retro sci-fi, cyberpunk, space age and neon noir styles |
+| Scenery  | Trees, lamps, benches and more, alone or in rows                                                               |
+| Elevate  | Raises, lowers, levels and smooths the ground with the streets and buildings on it                             |
+| Objects  | Empty nodes with an id and custom properties, spawn points, basic shapes and imported `.glb` models            |
+| Erase    | Removes what it touches                                                                                        |
 
 **New town** starts on grass. **New water town** starts as open water, and you draw the land in it first.
 
-Any building style goes with any shape: straight, stepped, tapered, twisted, stacked pods, dome, flying saucer or rocket. Fill can also line a block with a cyberpunk or space age mix.
+Any building style goes with any shape: straight, stepped, tapered, twisted, stacked pods, dome, flying saucer, rocket, capsule tower, stacked rings, lookout tower or skybridge. Fill can also line a block with a cyberpunk, space age or neon noir mix.
+
+A skybridge runs along the longer side of its outline, at the height of its top floor. Draw it from tower to tower. It stays where you draw it, and streets pass under it.
+
+**Neon** lights up any building, in two colours: rings around it, arches on its walls, both, or none. The futuristic styles and the newer shapes have some to begin with. After dark it shines on the walls around it.
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 
@@ -116,6 +120,9 @@ Names in the exported `.glb`:
 | -------- | --------------------------------------------------------------- |
 | `-spawn` | Spawn points, such as `player-spawn` and `car-spawn`            |
 | `-water` | Water meshes (`town-1-water`) and their material (`town-water`) |
+| `-neon`  | Neon materials, one for each colour, such as `ff2bd6-neon`      |
+
+Neon follows soarfulness: a material whose name ends in `-neon` shines. That goes for models you import too, where Blender's `.001` may follow the name. Select the model to give its neon another colour. A basic shape shines when its id ends in `-neon`.
 
 Turn off “Water surface in .glb” in the town menu to export without the water meshes. The bed and the banks stay.
 
