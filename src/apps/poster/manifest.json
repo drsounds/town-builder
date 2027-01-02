@@ -1,0 +1,11 @@
+{
+  "id": "poster",
+  "name": "Signs",
+  "version": "1.0.0",
+  "description": "Puts posters, signs and pictures on walls, inside and outside.",
+  "kind": "tool",
+  "action": "Hang sign",
+  "scope": "inside",
+  "order": 260,
+  "shortcut": "Digit6"
+}

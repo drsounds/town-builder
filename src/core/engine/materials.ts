@@ -4,7 +4,7 @@ import { makeGlow, makeTexture } from "./textures";
 type TownMaterial = THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
 
 /** Keys whose mesh colour comes from the vertices. */
-const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit|neon)/;
+const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit|neon|floor-|paper-|door|glass|art:)/;
 const GROUND = new Set([
   "grass",
   "land",
@@ -17,13 +17,20 @@ const GROUND = new Set([
   "bed",
 ]);
 
+/** Posters carry their whole design in their key. */
+const materialName = (key: string) => {
+  const [, kind, design] = /^(art|neon):\["(\w+)"/.exec(key) ?? [];
+  return kind ? `poster-${design}` : key;
+};
+
 /**
  * One Lambert material per key, except that neon shines without light. The water material is called "town-water",
  * so that the exported .glb marks water by its "-water" suffix.
  */
 export class Materials {
   private readonly all = new Map<string, TownMaterial>();
-  private night = 0;
+  /** 0 by day, 1 in the dark. */
+  night = 0;
   private seeThrough = false;
 
   get(key: string): TownMaterial {
@@ -31,7 +38,7 @@ export class Materials {
     if (old) return old;
     if (key.startsWith("neon")) {
       const neon = new THREE.MeshBasicMaterial({ map: makeTexture(key), vertexColors: true });
-      neon.name = key;
+      neon.name = materialName(key);
       this.all.set(key, neon);
       return neon;
     }
@@ -39,7 +46,7 @@ export class Materials {
       map: makeTexture(key),
       vertexColors: TINTED.test(key),
     });
-    m.name = key === "water" ? "town-water" : key;
+    m.name = key === "water" ? "town-water" : materialName(key);
     const glow = makeGlow(key);
     if (glow) {
       m.emissiveMap = glow;
@@ -50,6 +57,11 @@ export class Materials {
     if (key === "water") {
       m.transparent = true;
       m.opacity = 0.82;
+      m.depthWrite = false;
+    }
+    if (key === "glass") {
+      m.transparent = true;
+      m.opacity = 0.32;
       m.depthWrite = false;
     }
     if (key === "crosswalk" || key === "walk" || key === "gravel") {

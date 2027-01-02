@@ -1,0 +1,11 @@
+{
+  "id": "furniture",
+  "name": "Furnish",
+  "version": "1.0.0",
+  "description": "Places furniture, lamps and plants.",
+  "kind": "tool",
+  "action": "Place furniture",
+  "scope": "inside",
+  "order": 250,
+  "shortcut": "Digit5"
+}

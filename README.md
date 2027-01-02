@@ -28,6 +28,23 @@ Any building style goes with any shape: straight, stepped, tapered, twisted, sta
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 
+### Inside a building
+
+Select a building and press **Model inside** to work on its floors. It is optional: a building you never open stays as it was. **Town** or Escape takes you back out.
+
+| Tool    | What it does                                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Select  | Pick, move, turn, copy and delete what is inside, or start with a furnished layout                                     |
+| Room    | Draw rooms or single walls, and set the floor and wall finishes                                                        |
+| Doors   | Doors, openings and windows, in inner walls and in the facade                                                          |
+| Stairs  | Straight, turning and spiral stairs, and elevators. They cut their own hole in the floor above                         |
+| Furnish | Furniture and fittings for homes, shops, offices and bars                                                              |
+| Signs   | Posters, signs and neon with your own text, or a picture of your own, on inner walls or on the outside of the building |
+
+Switch floors with the arrows at the top, or Page Up and Page Down. “Low walls” shows the walls cut low. R turns furniture before you place it.
+
+In Walk you can go in through the doors, climb the stairs and ride the elevators, with the Up and Down buttons or E and Q.
+
 **Testing the town:** Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
 ## Controls

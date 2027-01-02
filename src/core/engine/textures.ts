@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { posterTexture } from "./posters";
 
 // Small painted textures, made at start-up: 64 to 128 px, like the tiles the
 // games of the early 2000s shipped with. Nothing is downloaded.
@@ -80,6 +81,15 @@ const bricks =
         c.fillStyle = `rgba(0,0,0,${rnd() * 0.18})`;
         c.fillRect(x, y, bw - 1, bh - 1);
       }
+  };
+
+const tiled =
+  (a: string, b: string, joint: string, size: number): Paint =>
+  (c, w, h) => {
+    fill(c, joint, 0, 0, w, h);
+    for (let y = 0; y < h / size; y++)
+      for (let x = 0; x < w / size; x++)
+        fill(c, (x + y) % 2 ? a : b, x * size, y * size, size - 1, size - 1);
   };
 
 const PAINTS: Record<string, [number, number, Paint]> = {
@@ -229,6 +239,95 @@ const PAINTS: Record<string, [number, number, Paint]> = {
     },
   ],
 };
+
+// Floors and wallpapers, one meter wide, in greys that the room's colour tints.
+Object.assign(PAINTS, {
+  "floor-parquet": [
+    64,
+    64,
+    (c, w, h, rnd) => {
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++)
+          for (let i = 0; i < 4; i++) {
+            const v = 205 + Math.floor(rnd() * 45);
+            const color = `rgb(${v},${v},${v})`;
+            fill(c, "#a9a9a9", x * 16, y * 16, 16, 16);
+            if ((x + y) % 2) fill(c, color, x * 16, y * 16 + i * 4, 16, 3.5);
+            else fill(c, color, x * 16 + i * 4, y * 16, 3.5, 16);
+          }
+    },
+  ],
+  "floor-boards": [
+    64,
+    64,
+    (c, w, _h, rnd) => {
+      for (let y = 0; y < 8; y++) {
+        const v = 205 + Math.floor(rnd() * 45);
+        fill(c, `rgb(${v},${v},${v})`, 0, y * 8, w, 7);
+        fill(c, "#8f8f8f", 0, y * 8 + 7, w, 1);
+        fill(c, "#9c9c9c", Math.floor(rnd() * w), y * 8, 1, 7);
+      }
+    },
+  ],
+  "floor-tiles": [64, 64, tiled("#f4f4f4", "#e6e6e6", "#a8a8a8", 32)],
+  "floor-checker": [64, 64, tiled("#ffffff", "#4a4a4a", "#8a8a8a", 32)],
+  "floor-carpet": [64, 64, speckled("#e6e6e6", 0.16, 1400)],
+  "floor-marble": [
+    128,
+    128,
+    (c, w, h, rnd) => {
+      fill(c, "#f6f6f6", 0, 0, w, h);
+      c.strokeStyle = "rgba(120,120,130,.28)";
+      for (let i = 0; i < 9; i++) {
+        c.beginPath();
+        let [x, y] = [rnd() * w, rnd() * h];
+        c.moveTo(x, y);
+        for (let k = 0; k < 5; k++) c.lineTo((x += rnd() * 26 - 6), (y += rnd() * 26 - 10));
+        c.stroke();
+      }
+      fill(c, "#c2c2c2", 0, 0, w, 1);
+      fill(c, "#c2c2c2", 0, 0, 1, h);
+    },
+  ],
+  "floor-concrete": [64, 64, speckled("#e2e2e2", 0.1, 400, 3)],
+  "paper-plain": [32, 32, speckled("#fafafa", 0.03, 60)],
+  "paper-stripes": [
+    64,
+    64,
+    (c, w, h) => {
+      for (let x = 0; x < 4; x++) {
+        fill(c, "#ffffff", x * 16, 0, 9, h);
+        fill(c, "#cfcfcf", x * 16 + 9, 0, 7, h);
+      }
+    },
+  ],
+  "paper-panel": [
+    64,
+    64,
+    (c, w, h) => {
+      fill(c, "#f6f6f6", 0, 0, w, h);
+      for (const y of [4, 36]) {
+        c.strokeStyle = "#b9b9b9";
+        c.strokeRect(6.5, y + 0.5, w - 13, 24);
+        c.strokeStyle = "#ffffff";
+        c.strokeRect(7.5, y + 1.5, w - 13, 24);
+      }
+    },
+  ],
+  "paper-tiles": [64, 64, tiled("#ffffff", "#f1f1f1", "#b4b4b4", 16)],
+  "paper-bricks": [64, 64, bricks("#ededed", "#bdbdbd", 16, 8)],
+  "paper-wood": [
+    64,
+    64,
+    (c, _w, h, rnd) => {
+      for (let x = 0; x < 8; x++) {
+        const v = 210 + Math.floor(rnd() * 40);
+        fill(c, `rgb(${v},${v},${v})`, x * 8, 0, 7, h);
+        fill(c, "#8f8f8f", x * 8 + 7, 0, 1, h);
+      }
+    },
+  ],
+} satisfies typeof PAINTS);
 
 // Facades: one window bay wide, one floor high. `lit` paints the same windows
 // as a glow for the night.
@@ -446,6 +545,7 @@ const shopGlow: Paint = (c, w, h) => {
 };
 
 export const makeTexture = (key: string): THREE.Texture | null => {
+  if (/^(art|neon):/.test(key)) return posterTexture(key);
   if (key === "shopfront") return canvas(128, 64, shop);
   if (key === "facade-cyberpunk") return canvas(128, 128, cyber(false));
   if (key === "neon-sign") return canvas(32, 128, neonSign);

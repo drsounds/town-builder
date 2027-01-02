@@ -70,7 +70,7 @@ const rounded = (r: Ring): Ring => {
   return out;
 };
 /** The ring moved outwards by d meters. */
-const outset = (r: Ring, d: number): Ring =>
+export const outset = (r: Ring, d: number): Ring =>
   r.map((p, i) => {
     const a = perp(norm(sub(r[(i + r.length - 1) % r.length], p)));
     const b = perp(norm(sub(p, r[(i + 1) % r.length])));
@@ -98,6 +98,31 @@ const noise = (i: number) => {
   return v - Math.floor(v);
 };
 
+/**
+ * One floor inside a building: where its floor is, how high it goes, the
+ * outline that fits inside the walls all the way up, and how far the facade
+ * stands out from that outline.
+ */
+export type Storey = { y: number; h: number; ring: Ring; reach: number };
+/** Smaller than this (m²) there is no room for a room. */
+const MIN_STOREY = 7;
+
+const storeyCache = new Map<string, Storey[]>();
+/** The floors inside a building, from the street up. */
+export const storeysOf = (b: Building): Storey[] => {
+  const { style, form, floors, shop, roof, footprint } = b;
+  const key = JSON.stringify([style, form, floors, shop, roof, footprint]);
+  let s = storeyCache.get(key);
+  if (!s) {
+    const k = new Sculptor(b);
+    k.build();
+    s = k.storeys.filter((t) => Math.abs(area(t.ring)) >= MIN_STOREY && t.h > 1.9);
+    if (storeyCache.size > 300) storeyCache.clear();
+    storeyCache.set(key, s);
+  }
+  return s;
+};
+
 /** Keys: "facade-<style>", "shopfront", "roof", "plinth", "plaster", "neon", "neon-sign". Tinted. */
 export const buildingMesh = (b: Building): MeshBuilder => new Sculptor(b).build();
 
@@ -116,6 +141,7 @@ class Sculptor {
   private readonly tile: number;
   /** Walls that the style's trim is put on. */
   private readonly shells: { slices: Slice[]; round: boolean }[] = [];
+  readonly storeys: Storey[] = [];
 
   constructor(private readonly b: Building) {
     this.ring = area(b.footprint) > 0 ? b.footprint : [...b.footprint].reverse();
@@ -353,6 +379,11 @@ class Sculptor {
     this.flat(ring(0.05), top, "plaster", this.roofing);
     this.needle(top - 0.1, this.radius * 0.45);
 
+    // Inside: the deck behind the windows, and the stem up to it.
+    const deck = { y: y(0.17), h: thick * 0.56, ring: ring(0.71), reach: this.radius * 0.3 };
+    const hall = this.b.shop && low > this.h * 1.6 ? Math.min(this.top, this.h * 1.15) : 0;
+    const shaft = { y: hall, h: deck.y - hall, ring: ring(low < 9 ? 0.18 : 0.13), reach: 0.3 };
+
     const legs = low < 9;
     if (legs)
       for (let i = 0; i < r.length; i += Math.ceil(r.length / 6)) {
@@ -371,12 +402,13 @@ class Sculptor {
       const t = low * (0.25 * i);
       this.band(ringAt(stem, t), t, 0.4, 0.35, i === 2 ? "neon" : "plaster", this.accent);
     }
-    if (this.b.shop && low > this.h * 1.6) {
-      const hall = ring(0.5);
-      const roof = this.ground(hall);
-      this.flat(hall, roof, "roof", this.roofing);
-      this.band(hall, roof, 0.4, 0.5, "plaster", this.roofing);
+    if (hall) {
+      const wide = ring(0.5);
+      const roof = this.ground(wide);
+      this.flat(wide, roof, "roof", this.roofing);
+      this.band(wide, roof, 0.4, 0.5, "plaster", this.roofing);
     }
+    this.storeys.push(shaft, deck);
   }
 
   /** A rocket on its launch pad. */
@@ -403,6 +435,9 @@ class Sculptor {
       [0.5, 0.66],
     ]);
     this.shell(body, true);
+    // The lowest floor reaches down to the pad, so that a door is at street level.
+    this.storeys[0].h += this.storeys[0].y;
+    this.storeys[0].y = 0;
     const nose = slices([
       [0.5, 0.66],
       [0.36, 0.78],
@@ -747,6 +782,7 @@ class Sculptor {
       const n = round ? dist(p, q) / 5 : Math.max(1, Math.round(dist(p, q) / 5));
       this.quad("shopfront", p, q, 0, high, [n, 0], [0, 1], this.wall);
     });
+    this.storeys.push({ y: 0, h: high, ring, reach: 0 });
     return high;
   }
   private plinth(ring: Ring) {
@@ -762,6 +798,18 @@ class Sculptor {
     const floors = Math.max(1, Math.round((high - low) / this.h));
     this.loft(this.facade, slices, this.wall, (y) => ((y - low) / (high - low)) * floors, round);
     this.shells.push({ slices, round });
+    const step = (high - low) / floors;
+    const size = (r: Ring) => Math.abs(area(r));
+    for (let i = 0; i < floors; i++) {
+      const y = low + i * step;
+      const [a, b] = [ringAt(slices, y), ringAt(slices, y + step)];
+      const turned = this.b.form === "twist" ? 0.97 : 1;
+      const ring = grow(size(a) < size(b) ? a : b, this.c, turned);
+      const out = Math.max(...ring.map((p, k) => Math.max(dist(p, a[k]), dist(p, b[k]))));
+      // Pods are plugged into the walls from outside.
+      const pods = this.b.form === "pods" ? Math.min(2.2, this.radius * 0.35) + 0.15 : 0;
+      this.storeys.push({ y, h: step, ring, reach: Math.max(out < 0.02 ? 0 : out, pods) });
+    }
   }
 
   /**

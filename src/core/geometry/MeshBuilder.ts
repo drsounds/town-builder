@@ -113,6 +113,19 @@ export class MeshBuilder {
     this.quadFlat(key, at(r[0], y0), at(r[1], y0), at(r[2], y0), at(r[3], y0), -1, tile);
   }
 
+  /** Takes over another mesh, turned by `ry` and moved, as three.js would. */
+  place(from: MeshBuilder, x = 0, y = 0, z = 0, ry = 0) {
+    const [c, s] = [Math.cos(ry), Math.sin(ry)];
+    for (const [key, { positions: p, uvs, colors }] of from.parts) {
+      const to = this.part(key);
+      for (let i = 0; i < p.length; i += 3)
+        to.positions.push(x + p[i] * c + p[i + 2] * s, y + p[i + 1], z - p[i] * s + p[i + 2] * c);
+      for (const u of uvs) to.uvs.push(u);
+      for (const k of colors) to.colors.push(k);
+    }
+    return this;
+  }
+
   /** Square beam between two points. */
   beam(key: string, a: P3, b: P3, size: number) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -142,3 +155,91 @@ export class MeshBuilder {
     }
   }
 }
+
+/** A box turned around the y axis: its middle on the map and half its size. */
+export type CutBox = {
+  x: number;
+  z: number;
+  ry: number;
+  hx: number;
+  hz: number;
+  y0: number;
+  y1: number;
+};
+
+/** The mesh without what is inside the boxes, such as a facade with its door openings. */
+export const cutBoxes = (mesh: MeshBuilder, boxes: CutBox[]): MeshBuilder => {
+  if (!boxes.length) return mesh;
+  const out = new MeshBuilder();
+  const planes = boxes.map((b): [P3, number][] => {
+    const [c, s] = [Math.cos(b.ry), Math.sin(b.ry)];
+    const u = b.x * c - b.z * s;
+    const v = b.x * s + b.z * c;
+    return [
+      [[c, 0, -s], u + b.hx],
+      [[-c, 0, s], b.hx - u],
+      [[s, 0, c], v + b.hz],
+      [[-s, 0, -c], b.hz - v],
+      [[0, 1, 0], b.y1],
+      [[0, -1, 0], -b.y0],
+    ];
+  });
+  // A corner is x, y, z, u, v.
+  type Corner = number[];
+  const over = (p: Corner, [n, d]: [P3, number]) => p[0] * n[0] + p[1] * n[1] + p[2] * n[2] - d;
+  const split = (poly: Corner[], plane: [P3, number]) => {
+    const inside: Corner[] = [];
+    const outside: Corner[] = [];
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const [a, b] = [over(p, plane), over(q, plane)];
+      if (a <= 0) inside.push(p);
+      if (a >= 0) outside.push(p);
+      if (a * b < 0) {
+        const m = p.map((v, k) => v + ((q[k] - v) * a) / (a - b));
+        inside.push(m);
+        outside.push(m);
+      }
+    });
+    return [inside, outside];
+  };
+  for (const [key, { positions: p, uvs, colors }] of mesh.parts)
+    for (let i = 0; i < p.length / 9; i++) {
+      let polys: Corner[][] = [
+        [0, 1, 2].map((k) => {
+          const a = i * 9 + k * 3;
+          const t = i * 6 + k * 2;
+          return [p[a], p[a + 1], p[a + 2], uvs[t], uvs[t + 1]];
+        }),
+      ];
+      for (const box of planes)
+        polys = polys.flatMap((poly) => {
+          if (box.some((pl) => poly.every((c) => over(c, pl) >= -1e-6))) return [poly];
+          const kept: Corner[][] = [];
+          let rest = poly;
+          for (const pl of box) {
+            const [inside, outside] = split(rest, pl);
+            if (outside.length > 2) kept.push(outside);
+            rest = inside;
+            if (rest.length < 3) break;
+          }
+          return kept;
+        });
+      const color = colors.length ? (colors.slice(i * 9, i * 9 + 3) as P3) : undefined;
+      for (const poly of polys)
+        for (let k = 1; k + 1 < poly.length; k++) {
+          const [a, b, c] = [poly[0], poly[k], poly[k + 1]];
+          out.tri(
+            key,
+            a.slice(0, 3) as P3,
+            b.slice(0, 3) as P3,
+            c.slice(0, 3) as P3,
+            [a[3], a[4]],
+            [b[3], b[4]],
+            [c[3], c[4]],
+            color,
+          );
+        }
+    }
+  return out;
+};

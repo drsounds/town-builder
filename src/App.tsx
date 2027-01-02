@@ -34,7 +34,12 @@ const Toast = () => {
 const onShortcut = (e: KeyboardEvent) => {
   if (ui.get().mode !== "build" || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
-  const m = registry.list().find((a) => a.manifest.shortcut === e.code)?.manifest;
+  const shown = [
+    ...registry.tools(!!ui.get().inside),
+    ...registry.byKind("mode"),
+    ...registry.byKind("panel"),
+  ];
+  const m = shown.find((a) => a.manifest.shortcut === e.code)?.manifest;
   if (!m) return;
   if (m.kind === "tool") ui.patch({ tool: m.id, selection: null, panel: null });
   else if (m.kind === "mode") ui.patch({ mode: m.id as PlayMode, panel: null });

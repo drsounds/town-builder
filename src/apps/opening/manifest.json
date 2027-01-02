@@ -1,0 +1,11 @@
+{
+  "id": "opening",
+  "name": "Doors",
+  "version": "1.0.0",
+  "description": "Puts doors and windows in walls, also in the facade.",
+  "kind": "tool",
+  "action": "Place door",
+  "scope": "inside",
+  "order": 230,
+  "shortcut": "Digit3"
+}

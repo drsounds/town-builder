@@ -4,6 +4,7 @@ import { inMulti } from "../geometry/poly";
 import type { WaterBody } from "../geometry/buildTown";
 import type { Ladder } from "../geometry/jetty";
 import type { TownView } from "../engine/TownView";
+import type { Lift } from "./Lift";
 
 export type Hit = { y: number; normal: THREE.Vector3; distance: number; point: THREE.Vector3 };
 
@@ -15,6 +16,8 @@ export class World {
   private readonly ray = new THREE.Ray();
   readonly waters: WaterBody[];
   private readonly ladders: Ladder[];
+  /** Elevators: their cabins carry, their closed doors block. */
+  lifts: Lift[] = [];
 
   constructor(view: TownView) {
     this.waters = view.town.waters;
@@ -50,6 +53,17 @@ export class World {
   }
 
   cast(origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
+    let best = this.castTown(origin, dir, far);
+    for (const l of this.lifts) {
+      const hit = l.hit(origin, dir, best?.distance ?? far);
+      if (!hit) continue;
+      const point = origin.clone().addScaledVector(dir, hit.distance);
+      best = { ...hit, y: point.y, point };
+    }
+    return best;
+  }
+
+  private castTown(origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
     if (!this.bvh) return null;
     this.ray.origin.copy(origin);
     this.ray.direction.copy(dir);
@@ -63,7 +77,18 @@ export class World {
   private readonly from = new THREE.Vector3();
   /** The floor below (x, y, z), at most `far` down. */
   floor(x: number, y: number, z: number, far = 400): Hit | null {
-    return this.cast(this.from.set(x, y, z), DOWN, far);
+    const hit = this.castTown(this.from.set(x, y, z), DOWN, far);
+    for (const l of this.lifts) {
+      const cab = l.floorAt(x, y, z);
+      if (cab !== null && y - cab <= far && (!hit || cab > hit.y))
+        return {
+          y: cab,
+          normal: new THREE.Vector3(0, 1, 0),
+          distance: y - cab,
+          point: new THREE.Vector3(x, cab, z),
+        };
+    }
+    return hit;
   }
 
   /** The water around a point. Tunnels below the bed are dry. */

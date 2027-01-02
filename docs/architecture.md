@@ -50,6 +50,17 @@ It is pure, so the tests run without a browser.
 
 `buildings.ts` does the same for a building. Its form (`BUILDING_FORMS`) lofts copies of the outline at rising heights, so every form takes any outline. Its style (`BUILDING_STYLES`) picks the facade in `engine/textures.ts`, the trim, and the colours, heights and forms in `PALETTES`. Keys starting with `neon` get an unlit material, also in the `.glb`.
 
+## Inside a building
+
+A `Building` can hold an `interior`: one level per floor, with walls, openings, stairs, furniture and posters, in the building's own space, so moving or turning the building takes everything along. Without one, the building is a plain shell.
+
+- `storeysOf` in `buildings.ts` gives the height and the outline of each floor that is large enough to stand on, for any form.
+- `interior.ts` turns a level into triangles: `levelMesh` for the floor being edited, cut open at the top, and `wholeBuilding` for the town, where doors and windows also go through the facade.
+- `furniture.ts` is the catalogue of furniture.
+- `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.
+- Apps with `"scope": "inside"` in their manifest take the toolbar's place while `ui.inside` is set. Shortcuts only have to be unique within a scope.
+- `play/Lift.ts` runs the elevators in Walk.
+
 ## Conventions
 
 - Units are meters, y is up, and the map is the (x, z) plane. An object's +x is its front.

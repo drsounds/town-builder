@@ -6,6 +6,7 @@ import { town, ui, useStore, type PlayMode } from "@/core/store";
 import { saveState } from "@/lib/storage";
 import { GlassPanel, HudIconButton } from "./HudControls";
 import { DrawButton } from "./DrawButton";
+import { InsideBar } from "./InsideBar";
 import { Inspector } from "./Inspector";
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", off: "Not saved" };
@@ -15,7 +16,7 @@ const pill =
 
 /** Everything around the town while building: top bar, modes, tools and panels. */
 export const BuildHud = ({ engine }: { engine: Engine }) => {
-  const { tool, panel, selection, hint } = useStore(ui);
+  const { tool, panel, selection, hint, inside } = useStore(ui);
   const doc = useStore(town);
   const saved = useStore(saveState);
   const [open, setOpen] = useState(() => window.innerHeight > 600 && window.innerWidth > 700);
@@ -27,7 +28,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
   const Side = side?.Panel;
   const toggle = (p: "town" | "view") =>
     ui.patch({ panel: panel === p ? null : p, selection: null });
-  const sheet = "max-h-[46dvh] md:max-h-[calc(100dvh-210px)]";
+  const sheet = `max-h-[46dvh] ${inside ? "md:max-h-[calc(100dvh-264px)]" : "md:max-h-[calc(100dvh-210px)]"}`;
 
   return (
     <div
@@ -71,6 +72,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
               </button>
             </div>
           </div>
+          <InsideBar />
           {hint && (
             <div className="ui-surface-strong ui-ink self-start rounded-lg px-3 py-1.5 text-[15px] tabular-nums">
               {hint}
@@ -150,7 +152,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
             {open ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
           </button>
           <div className="no-bar pointer-events-auto flex gap-0.5 overflow-x-auto overscroll-contain">
-            {registry.byKind("tool").map(({ manifest: m, icon }) => (
+            {registry.tools(!!inside).map(({ manifest: m, icon }) => (
               <HudIconButton
                 key={m.id}
                 label={m.name}

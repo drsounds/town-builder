@@ -30,6 +30,8 @@ export type AppManifest = {
   kind: AppKind;
   /** For a tool: what the button that starts it says, such as "Draw street". */
   action?: string;
+  /** For a tool: "inside" shows it while modelling inside a building, instead of in the town. */
+  scope?: "inside";
   /** Place in the toolbar, low first. */
   order: number;
   /** Key that selects it, as KeyboardEvent.code. */

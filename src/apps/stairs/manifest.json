@@ -1,0 +1,11 @@
+{
+  "id": "stairs",
+  "name": "Stairs",
+  "version": "1.0.0",
+  "description": "Places stairs and elevators between floors.",
+  "kind": "tool",
+  "action": "Place stairs",
+  "scope": "inside",
+  "order": 240,
+  "shortcut": "Digit4"
+}
