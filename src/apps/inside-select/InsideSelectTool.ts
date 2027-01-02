@@ -99,6 +99,8 @@ export class InsideSelectTool implements Tool {
     const to: V2 = [at[0] + off[0], at[1] + off[1]];
     switch (list) {
       case "rooms":
+      case "pools":
+      case "halls":
       case "walls": {
         const [a] = (part as Room).points;
         const q = ui.get().snap ? to.map((v, i) => a[i] + Math.round((v - a[i]) * 4) / 4) : to;

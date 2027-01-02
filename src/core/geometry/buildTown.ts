@@ -63,7 +63,14 @@ const PARAPET = 0.9;
 /** Shallow enough to leave room for a tunnel 8 m down. */
 const WATER_DEPTH = 1.8;
 
-export type WaterBody = { poly: MultiPoly; box: Box; y: number; bed: number };
+export type WaterBody = {
+  /** A pool in a building: what is under it is a room. */
+  indoors?: boolean;
+  poly: MultiPoly;
+  box: Box;
+  y: number;
+  bed: number;
+};
 
 export type TownGeometry = {
   mesh: MeshBuilder;

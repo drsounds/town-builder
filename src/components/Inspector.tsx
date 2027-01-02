@@ -1,6 +1,7 @@
 import { AlignEndHorizontal, Copy, DoorOpen, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PartFields, partTitle } from "@/apps/inside-select/PartFields";
+import { openBuilding } from "@/apps/inside-select/actions";
 import { BuildingFields } from "@/apps/building/BuildingFields";
 import { JettyFields } from "@/apps/jetty/JettyFields";
 import { SHAPE_COLORS } from "@/apps/nodes/NodesPanel";
@@ -23,7 +24,7 @@ import { townSidewalks } from "@/core/geometry/sidewalks";
 import { SCENERY, SHAPES } from "@/core/geometry/objects";
 import { storeysOf } from "@/core/geometry/buildings";
 import { findPart } from "@/core/doc/insideOps";
-import { goInside, toast, town, ui, useStore } from "@/core/store";
+import { toast, town, ui, useStore } from "@/core/store";
 import {
   Button,
   Choice,
@@ -146,7 +147,7 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
             icon={DoorOpen}
             onClick={() =>
               storeysOf(o).length
-                ? goInside(o.id)
+                ? openBuilding(o)
                 : toast("This building is too small to go inside. Add floors or make it wider.")
             }
           >

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Building, V2 } from "../doc/types";
-import { storeysOf, type Storey } from "../geometry/buildings";
+import { floorsOf, type Storey } from "../geometry/buildings";
 import { FURNITURE } from "../geometry/furniture";
 import {
   ceilingOf,
@@ -12,7 +12,7 @@ import {
   type WallLine,
 } from "../geometry/interior";
 import type { P3 } from "../geometry/MeshBuilder";
-import { add, clamp, dist, inRing, lerp2, norm, project, sub } from "../geometry/poly";
+import { add, area, clamp, dist, inRing, lerp2, norm, perp, project, sub } from "../geometry/poly";
 import { ui } from "../store";
 import { yawOf } from "./Snapper";
 import { placeObject, type TownView } from "./TownView";
@@ -36,13 +36,37 @@ export class InsideSpace {
     readonly b: Building,
     readonly level: number,
   ) {
-    this.storey = storeysOf(b)[level];
+    this.storey = floorsOf(b)[level]!;
     this.floor = floorOf(this.storey);
     this.height = ceilingOf(this.storey) - this.floor;
     this.lines = wallLines(b, level);
     placeObject(this.node, b, view.groundAt(b.x, b.z));
     this.node.updateMatrix();
     this.back = this.node.matrix.clone().invert();
+  }
+
+  /** The floor inside the outer walls. */
+  get room() {
+    return innerRing(this.storey);
+  }
+  /** The edge of a pool close to a point, and the way from there to the water. */
+  poolEdge(p: V2, width: number): WallSpot | null {
+    let best: { d: number; q: V2; into: V2 } | null = null;
+    for (const pool of this.b.interior?.pools ?? []) {
+      if (pool.level !== this.level) continue;
+      const ring = area(pool.points) > 0 ? pool.points : [...pool.points].reverse();
+      ring.forEach((a, k) => {
+        const c = ring[(k + 1) % ring.length];
+        const l = dist(a, c);
+        const { d, t } = project(p, a, c);
+        if (l < 0.05 || d > 8 || (best && d >= best.d)) return;
+        const room = Math.min(width / 2 + 0.1, l / 2);
+        const q = lerp2(a, c, clamp(t * l, room, l - room) / l);
+        best = { d, q, into: perp(norm(sub(c, a))) };
+      });
+    }
+    const hit = best as { q: V2; into: V2 } | null;
+    return hit && { x: hit.q[0], z: hit.q[1], ry: yawOf(hit.into) };
   }
 
   /** A point of the building on the floor, in the town. */
@@ -102,6 +126,8 @@ export class InsideSpace {
     const hit = nearestWall(this.lines, p);
     if (!hit || hit.gap > 2) return null;
     const { wall, q } = hit;
+    // Nothing but earth outside a basement.
+    if (wall.outer && this.level < 0) return null;
     const [x, z] = this.along(wall, q, width);
     // Facades face out, other walls towards the pointer, unless it was turned before.
     const out = wall.outer ? this.outward(wall) : hit.normal;
@@ -150,8 +176,10 @@ export class InsideSpace {
    */
   item(kind: string, p: V2, turn: number, old = turn): WallSpot {
     const def = FURNITURE[kind] ?? FURNITURE.chair;
-    const hit = nearestWall(this.lines, p);
     const [depth, width] = def.size;
+    const edge = def.poolside && this.poolEdge(p, width);
+    if (edge) return edge;
+    const hit = nearestWall(this.lines, p);
     if (def.wall && hit && ui.get().snap && hit.gap < depth / 2 + 0.45) {
       const normal = hit.wall.outer ? this.inward(hit.wall) : hit.normal;
       const q = this.along(hit.wall, hit.q, width);
@@ -211,6 +239,14 @@ export class InsideSpace {
     const room = [...inside.rooms]
       .reverse()
       .find((r) => r.level === this.level && inRing(q, r.points));
-    return room?.id ?? null;
+    if (room) return room.id;
+    // A high hall: the hole in this floor, or the floor it stands on.
+    const over = this.onFloor(ray.ray);
+    const at = over && this.local(over);
+    const hall = inside.halls.find(
+      (h) =>
+        this.level >= h.level && this.level <= h.level + h.floors && at && inRing(at, h.points),
+    );
+    return hall?.id ?? null;
   }
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Building, Interior, V2 } from "../doc/types";
 import { emptyInterior, floorOf, wholeBuilding } from "./interior";
-import { storeysOf } from "./buildings";
+import { floorsOf, levelsOf } from "./buildings";
 import { floorLight, lightAt, lightPlaces } from "./light";
 
 const house = (change: (i: Interior) => void): Building => {
@@ -90,10 +90,10 @@ test("daylight comes in at a window and fades into the room", () => {
 test("only what is inside gets a place in the light", () => {
   const b = house((i) => void i.items.push(lamp));
   const floor = [...wholeBuilding(b).parts].find(([key]) => key.startsWith("floor-"))![1];
-  const y = floorOf(storeysOf(b)[0]);
   const at = lightPlaces(b, floor.positions);
   for (let i = 0; i < floor.positions.length; i += 9)
-    expect(at[i + 2]).toBe(Math.abs(floor.positions[i + 1] - y) < 0.01 ? 1 : 2);
+    expect(floor.positions[i + 1]).toBeCloseTo(floorOf(floorsOf(b)[at[i + 2]]!), 2);
+  expect(levelsOf(b)).toEqual([-1, 0, 1]);
   const outside = [7, 0, 0, 7, 0, 1, 7, 1, 1];
-  expect([...lightPlaces(b, outside)].every((v) => v === 0)).toBe(true);
+  expect([...lightPlaces(b, outside)].filter((_, i) => i % 3 === 2).every(Number.isNaN)).toBe(true);
 });

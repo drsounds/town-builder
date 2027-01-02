@@ -13,8 +13,9 @@ import { town, ui } from "@/core/store";
 import { buildingSettings, nextLook } from "./settings";
 
 const look = () => {
-  const { style, form, floors, roof, shop, color, roofColor, accent } = buildingSettings.get();
-  return { style, form, floors, roof, shop, color, roofColor, accent };
+  const { style, form, floors, basements, roof, shop, color, roofColor, accent } =
+    buildingSettings.get();
+  return { style, form, floors, basements, roof, shop, color, roofColor, accent };
 };
 const building = (x: number, z: number, ry: number, footprint: V2[]): NewObject => ({
   ...IDENTITY,

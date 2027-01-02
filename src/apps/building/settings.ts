@@ -8,6 +8,7 @@ export const buildingSettings = kept<BuildingLook & { vary: boolean; outline: "r
     style: "brick",
     form: "block",
     floors: 4,
+    basements: 1,
     roof: "flat",
     shop: true,
     color: PALETTES.brick.walls[0],

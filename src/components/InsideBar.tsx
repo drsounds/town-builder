@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronDown, ChevronUp, PanelBottom, PanelTop, Sparkles } from "lucide-react";
 import { furnish, isBare } from "@/apps/inside-select/actions";
 import type { Building } from "@/core/doc/types";
-import { storeysOf } from "@/core/geometry/buildings";
+import { basementsOf, storeysOf } from "@/core/geometry/buildings";
 import { leaveInside, town, ui, useStore } from "@/core/store";
 
 const pill =
@@ -31,14 +31,25 @@ export const InsideBar = () => {
           type="button"
           className="p-2.5 disabled:opacity-35"
           aria-label="Floor below"
-          disabled={level === 0}
+          disabled={level <= -basementsOf(b)}
           onClick={() => go(level - 1)}
         >
           <ChevronDown className="h-5 w-5" />
         </button>
         <span className="text-[16px] whitespace-nowrap tabular-nums">
-          <span className="max-md:sr-only">Floor </span>
-          {level + 1} of {floors}
+          {level < 0 ? (
+            <>
+              <span className="md:hidden">B{-level}</span>
+              <span className="max-md:hidden">
+                Basement{basementsOf(b) > 1 ? ` ${-level}` : ""}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="max-md:sr-only">Floor </span>
+              {level + 1} of {floors}
+            </>
+          )}
         </span>
         <button
           type="button"

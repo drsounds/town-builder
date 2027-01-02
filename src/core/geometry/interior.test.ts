@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addPart, copyLevel, findPart, starterInterior } from "../doc/insideOps";
+import { addPart, copyLevel, findPart } from "../doc/insideOps";
+import { starterInterior } from "../doc/layouts";
 import { readTown } from "../doc/townFile";
 import {
   BUILDING_FORMS,
@@ -135,8 +136,11 @@ test("the starter layout works for any building", () => {
         expect(interior.openings.length).toBeGreaterThan(0);
         expect(interior.items.length).toBeGreaterThan(3);
         const s = storeysOf(b);
-        expect(interior.stairs.length).toBe(s.length - 1);
-        expect(interior.lifts.length).toBe(s.length > 3 ? 1 : 0);
+        // Down to the basement as well.
+        expect(interior.stairs.length).toBe(s.length);
+        const shared = floors > 1 && style !== "warehouse";
+        expect(interior.lifts.length).toBe(shared || s.length > 3 ? 1 : 0);
+        for (const l of interior.lifts) expect(l.from).toBe(-1);
       }
 }, 20_000);
 

@@ -59,6 +59,7 @@ export const Stepper = ({
   step,
   unit = "",
   wrap = false,
+  format = tidy,
   onChange,
 }: {
   value: number;
@@ -67,6 +68,7 @@ export const Stepper = ({
   step: number;
   unit?: string;
   wrap?: boolean;
+  format?: (v: number) => string;
   onChange: (v: number) => void;
 }) => {
   const to = (v: number) => {
@@ -82,7 +84,7 @@ export const Stepper = ({
         <Minus className="h-4 w-4" />
       </button>
       <span className="ui-ink min-w-14 text-center text-[16px] tabular-nums">
-        {tidy(value)}
+        {format(value)}
         {unit}
       </span>
       <button type="button" className={button} aria-label="More" onClick={() => to(value + step)}>

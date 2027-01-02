@@ -6,8 +6,20 @@ import { PosterFields } from "@/apps/poster/PosterPanel";
 import { FinishFields } from "@/apps/room/FinishFields";
 import { STAIR_COLORS } from "@/apps/stairs/settings";
 import { findPart } from "@/core/doc/insideOps";
-import type { Building, Item, Lift, Opening, Poster, Room, Stairs } from "@/core/doc/types";
-import { storeysOf } from "@/core/geometry/buildings";
+import { POOL_COLORS } from "@/apps/pool/settings";
+import type {
+  Building,
+  Hall,
+  Item,
+  Lift,
+  Opening,
+  Pool,
+  Poster,
+  Room,
+  Stairs,
+} from "@/core/doc/types";
+import { floorName, levelsOf } from "@/core/geometry/buildings";
+import { deepest, poolLevels, SHALLOWEST } from "@/core/geometry/interior";
 import { FURNITURE } from "@/core/geometry/furniture";
 import { boxOf } from "@/core/geometry/poly";
 import { duplicatePart, editOpen, turnPart } from "./actions";
@@ -19,6 +31,10 @@ export const partTitle = (b: Building, id: string) => {
       return "Room";
     case "walls":
       return "Wall";
+    case "pools":
+      return "Swimming pool";
+    case "halls":
+      return "High hall";
     case "openings":
       return "Door or window";
     case "stairs":
@@ -30,6 +46,11 @@ export const partTitle = (b: Building, id: string) => {
     default:
       return "Sign";
   }
+};
+
+const depthOf = (b: Building, p: Pool) => {
+  const { top, bed } = poolLevels(b, p);
+  return Math.round((top - bed) * 10) / 10;
 };
 
 /** Edits one part of a building's inside. */
@@ -56,8 +77,10 @@ export const PartFields = ({ b, id }: { b: Building; id: string }) => {
   );
   const fields = () => {
     switch (list) {
-      case "rooms": {
-        const r = part as Room;
+      case "rooms":
+      case "pools":
+      case "halls": {
+        const r = part as Room | Pool | Hall;
         const box = boxOf(r.points);
         // Stretches the room away from its first corner.
         const size = (axis: 0 | 1, from: number, old: number) => (v: number) => {
@@ -78,13 +101,39 @@ export const PartFields = ({ b, id }: { b: Building; id: string }) => {
                   onChange={size(0, box.x0, box.x1 - box.x0)}
                 />
                 <NumberField
-                  label="Depth"
+                  label={list === "pools" ? "Length" : "Depth"}
                   value={box.z1 - box.z0}
                   onChange={size(1, box.z0, box.z1 - box.z0)}
                 />
               </div>
             </Row>
-            <FinishFields value={r} onChange={set} />
+            {list === "rooms" && <FinishFields value={r as Room} onChange={set} />}
+            {list === "pools" && (
+              <>
+                <Row label="Water depth">
+                  <Stepper
+                    value={depthOf(b, r as Pool)}
+                    min={SHALLOWEST}
+                    max={Math.floor(deepest(b, r.level) * 10) / 10}
+                    step={0.2}
+                    unit=" m"
+                    onChange={(depth) => set({ depth })}
+                  />
+                </Row>
+                {color((r as Pool).color, POOL_COLORS)}
+              </>
+            )}
+            {list === "halls" && (
+              <Row label="Floors up">
+                <Stepper
+                  value={(r as Hall).floors}
+                  min={1}
+                  max={Math.max(1, levelsOf(b).filter((l) => l > r.level).length)}
+                  step={1}
+                  onChange={(floors) => set({ floors })}
+                />
+              </Row>
+            )}
           </>
         );
       }
@@ -104,25 +153,28 @@ export const PartFields = ({ b, id }: { b: Building; id: string }) => {
         );
       case "lifts": {
         const l = part as Lift;
-        const top = storeysOf(b).length;
+        const levels = levelsOf(b);
+        const top = levels[levels.length - 1];
         return (
           <>
             <Row label="Lowest floor">
               <Stepper
-                value={l.from + 1}
-                min={1}
-                max={l.to}
+                value={l.from}
+                min={levels[0]}
+                max={l.to - 1}
+                format={floorName}
                 step={1}
-                onChange={(v) => set({ from: v - 1 })}
+                onChange={(from) => set({ from })}
               />
             </Row>
             <Row label="Highest floor">
               <Stepper
-                value={l.to + 1}
-                min={l.from + 2}
+                value={l.to}
+                min={l.from + 1}
+                format={floorName}
                 max={top}
                 step={1}
-                onChange={(v) => set({ to: v - 1 })}
+                onChange={(to) => set({ to })}
               />
             </Row>
             {color(l.color, STAIR_COLORS)}
@@ -154,7 +206,7 @@ export const PartFields = ({ b, id }: { b: Building; id: string }) => {
   return (
     <>
       {fields()}
-      {list !== "rooms" && list !== "walls" && list !== "openings" && (
+      {!["rooms", "walls", "openings", "pools", "halls"].includes(list) && (
         <div className="py-2">
           <Button icon={Copy} onClick={() => duplicatePart(id)}>
             Duplicate

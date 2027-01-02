@@ -21,6 +21,7 @@ import {
 } from "./types";
 import { DAY, DEFAULT_TIME, HOUR, MINUTE, parseTime, startOfDay, writeTime } from "../sky/calendar";
 import { liftTurn } from "../geometry/interior";
+import { MOST_BASEMENTS } from "../geometry/buildings";
 import { WEATHER_CHOICES } from "../sky/weather";
 
 // Reading and writing town files. A file may come from anywhere, so everything
@@ -74,7 +75,7 @@ const readFinish = (f: Loose): Finish => ({
 
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const readInterior = (raw: Loose): Interior => {
-  const level = (v: unknown, fallback = 0) => Math.round(num(v, fallback, 0, 80));
+  const level = (v: unknown, fallback = 0) => Math.round(num(v, fallback, -MOST_BASEMENTS, 80));
   const parts = <T>(v: unknown, read: (o: Loose, id: string) => T | null): T[] =>
     list(v)
       .map((o) => {
@@ -86,7 +87,7 @@ const readInterior = (raw: Loose): Interior => {
   const base: Interior["base"] = {};
   if (isObject(raw.base))
     for (const [k, f] of Object.entries(raw.base))
-      if (/^\d{1,2}$/.test(k) && isObject(f)) base[k] = readFinish(f);
+      if (/^(\d{1,2}|-[1-9])$/.test(k) && isObject(f)) base[k] = readFinish(f);
   return {
     base,
     rooms: parts(raw.rooms, (o, id) => {
@@ -121,6 +122,17 @@ const readInterior = (raw: Loose): Interior => {
         ...spot(o),
         color: color(o.color, "#b98a54"),
       };
+    }),
+    pools: parts(raw.pools, (o, id) => {
+      const p = points(o.points);
+      if (p.length < 3) return null;
+      const depth = num(o.depth, 1.6, 0.5, 20);
+      return { id, level: level(o.level), points: p, depth, color: color(o.color, "#8fd3e0") };
+    }),
+    halls: parts(raw.halls, (o, id) => {
+      const p = points(o.points);
+      const floors = Math.round(num(o.floors, 1, 1, 80));
+      return p.length > 2 ? { id, level: level(o.level), points: p, floors } : null;
     }),
     items: parts(raw.items, (o, id) => ({
       id,
@@ -177,6 +189,9 @@ const readObject = (o: Loose): TownObject | null => {
         form: oneOf(o.form, BUILDING_FORMS, "block"),
         floors: Math.round(num(o.floors, 3, 1, 80)),
         roof: oneOf(o.roof, ROOF_TYPES, "flat"),
+        ...(typeof o.basements === "number"
+          ? { basements: Math.round(num(o.basements, 1, 0, MOST_BASEMENTS)) }
+          : {}),
         shop: o.shop === true,
         color: color(o.color, "#d9c9a8"),
         roofColor: color(o.roofColor, "#6a5a50"),

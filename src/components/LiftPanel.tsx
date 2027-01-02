@@ -1,20 +1,21 @@
 import { ArrowDownToLine, RotateCcw, TriangleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { LiftAction, LiftHud } from "@/core/play/PlayMode";
+import { floorName } from "@/core/geometry/buildings";
 import { TapButton } from "./Joystick";
 
 const ACTION =
   "flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-2 text-[16px] leading-tight";
 
 /** What the elevator is up to, when it doesn't simply run. */
-const report = ({ state, doomed, blocked, inside, reset, first }: LiftHud) => {
+const report = ({ state, doomed, blocked, inside, reset, from }: LiftHud) => {
   if (state === "stuck") return "Stuck between floors.";
   if (state === "falling") return "The cable broke!";
   if (state === "mending") return "Putting the cabin back together.";
   if (state === "wreck")
     return reset
       ? "The cabin is wrecked."
-      : `Out of order. The reset button is at the bottom, on floor ${first}.`;
+      : `Out of order. The reset button is at the bottom, on floor ${floorName(from)}.`;
   if (blocked) return "Step out of the doorway, so that the doors can shut.";
   return doomed
     ? inside
@@ -35,7 +36,7 @@ export const LiftPanel = ({
   onGo: (stop: number) => void;
   onDo: (what: LiftAction) => void;
 }) => {
-  const { first, floors, at, pick, state, doomed, inside, reset } = lift;
+  const { from, floors, at, pick, state, doomed, inside, reset } = lift;
   const runs = state === "ok";
   const chosen = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -51,7 +52,7 @@ export const LiftPanel = ({
       className={`ui-surface-strong ui-ink pointer-events-auto flex ${touch ? "w-[13.75rem]" : "w-[15.75rem]"} flex-col gap-2 rounded-2xl border p-3 shadow-lg backdrop-blur-md`}
     >
       <h2 className="text-[16px] leading-none">
-        Elevator, floor <span className="tabular-nums">{first + at}</span>
+        Elevator, floor <span className="tabular-nums">{floorName(from + at)}</span>
       </h2>
       {message && (
         <p role="status" className="text-[15px] leading-snug">
@@ -67,13 +68,13 @@ export const LiftPanel = ({
             <TapButton
               key={stop}
               data-stop={stop}
-              aria-label={`Floor ${first + stop}`}
+              aria-label={`Floor ${floorName(from + stop)}`}
               aria-current={stop === at}
               disabled={doomed}
               onTap={() => onGo(stop)}
               className={`h-11 w-11 shrink-0 rounded-full border text-[17px] tabular-nums disabled:opacity-50 ${stop === at ? "ui-on" : stop === pick && !touch ? "border-[var(--ui-accent)]" : "ui-line-2"}`}
             >
-              {first + stop}
+              {floorName(from + stop)}
             </TapButton>
           ))}
         </div>
@@ -99,7 +100,7 @@ export const LiftPanel = ({
       )}
       {!touch && runs && inside && !doomed && (
         <p className="ui-ink-muted text-[14px] leading-snug">
-          E goes to floor {first + pick}. The wheel or a number key chooses another.
+          E goes to floor {floorName(from + pick)}. The wheel or a number key chooses another.
         </p>
       )}
     </section>

@@ -1,0 +1,11 @@
+{
+  "id": "pool",
+  "name": "Pool",
+  "version": "1.0.0",
+  "description": "Draws swimming pools, diving boards and towers, and high halls inside a building.",
+  "kind": "tool",
+  "action": "Draw pool",
+  "scope": "inside",
+  "order": 245,
+  "shortcut": "Digit7"
+}

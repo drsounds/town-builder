@@ -11,6 +11,7 @@ export const FURNITURE_GROUPS = [
   "Bathroom",
   "Work and shop",
   "Decoration",
+  "Swimming pool",
 ] as const;
 
 export type FurnitureDef = {
@@ -25,6 +26,12 @@ export type FurnitureDef = {
   light?: number;
   /** Hangs from the ceiling. */
   hangs?: boolean;
+  /** Stands at the edge of a pool, which is at x = 0, and faces the water. */
+  poolside?: boolean;
+  /** Height of its highest platform. */
+  stand?: number;
+  /** Ladders up its back, each `side` of the middle. */
+  ladders?: { x: number; side: number; low: number; high: number }[];
   make: (k: Kit, color: string) => unknown;
 };
 
@@ -47,6 +54,27 @@ const legs = (k: Kit, hex: string, d: number, w: number, h: number, t = 0.06) =>
   for (const x of [-1, 1])
     for (const z of [-1, 1]) k.box(hex, (x * (d - t)) / 2, 0, (z * (w - t)) / 2, t, h, t);
   return k;
+};
+/** The rungs and rails of a ladder at x. */
+const rungs = (k: Kit, x: number, z: number, low: number, high: number) => {
+  for (const s of [-0.24, 0.24]) k.beam(METAL, [x, low, z + s], [x, high + 0.9, z + s], 0.05);
+  for (let y = low + 0.25; y < high - 0.05; y += 0.28)
+    k.beam(METAL, [x, y, z - 0.24], [x, y, z + 0.24], 0.04);
+};
+/**
+ * A platform whose top is at `y`, from x0 to x1 with the pool's edge at 0. Its
+ * legs stand on the floor, or on the back half only. Railings at the sides.
+ */
+const platform = (k: Kit, c: string, x0: number, x1: number, y: number, w: number, leg = -0.15) => {
+  k.box(c, (x0 + x1) / 2, y - 0.16, 0, x1 - x0, 0.16, w);
+  for (const x of [x0 + 0.1, leg])
+    for (const s of [-1, 1]) k.box(METAL, x, 0, s * (w / 2 - 0.08), 0.14, y - 0.16, 0.14);
+  const end = Math.max(x0 + 1, Math.min(x1 - 0.5, 0.9));
+  for (const s of [-1, 1]) {
+    const z = s * (w / 2 - 0.04);
+    for (const h of [0.3, 0.6, 1]) k.beam(METAL, [x0, y + h, z], [end, y + h, z], 0.05);
+    for (const x of [x0 + 0.03, (x0 + end) / 2, end]) k.beam(METAL, [x, y, z], [x, y + 1, z], 0.05);
+  }
 };
 const chair = (k: Kit, c: string, x = 0, z = 0) => {
   for (const i of [-1, 1])
@@ -633,6 +661,108 @@ export const FURNITURE: Record<string, FurnitureDef> = {
         .box("#ff8a2e", 0.215, 0.95, 0.2, 0.01, 0.06, 0.12)
         .box("#ffd23f", 0.215, 1.06, -0.25, 0.01, 0.05, 0.1)
         .box("#3f8f56", 0.215, 0.7, -0.45, 0.01, 0.3, 0.05),
+  },
+  washer: {
+    label: "Washing machine",
+    group: "Bathroom",
+    size: [0.6, 0.6],
+    color: WHITE,
+    wall: true,
+    make: (k, c) =>
+      k
+        .box(c, 0, 0, 0, 0.58, 0.85, 0.58)
+        .box("#3b4046", 0.29, 0.2, 0, 0.02, 0.38, 0.38)
+        .box("#8fb8c6", 0.3, 0.25, 0, 0.02, 0.28, 0.28)
+        .box("#cfd6da", 0.29, 0.72, 0, 0.02, 0.1, 0.5),
+  },
+  springboard: {
+    label: "Springboard",
+    group: "Swimming pool",
+    size: [3.6, 0.8],
+    color: "#7fc7d9",
+    poolside: true,
+    stand: 0.9,
+    ladders: [{ x: -1.7, side: 0, low: 0, high: 0.9 }],
+    make: (k, c) => {
+      k.box(c, 0.05, 0.84, 0, 3.5, 0.06, 0.56).box(METAL, -0.2, 0, 0, 0.3, 0.84, 0.4);
+      for (const z of [-1, 1]) {
+        k.beam(METAL, [-1.5, 0, z * 0.28], [-1.5, 0.84, z * 0.28], 0.06);
+        k.beam(METAL, [-1.5, 1.6, z * 0.34], [-0.5, 1.6, z * 0.34], 0.05);
+        for (const x of [-1.5, -0.5]) k.beam(METAL, [x, 0.84, z * 0.34], [x, 1.6, z * 0.34], 0.05);
+      }
+      rungs(k, -1.72, 0, 0, 0.9);
+    },
+  },
+  board3: {
+    label: "3 m board",
+    group: "Swimming pool",
+    size: [3.8, 1.4],
+    color: "#7fc7d9",
+    poolside: true,
+    stand: 3,
+    ladders: [{ x: -1.8, side: 0, low: 0, high: 3 }],
+    make: (k, c) => {
+      platform(k, METAL, -1.8, 0, 3, 1.3);
+      k.box(c, 0.6, 2.94, 0, 2.5, 0.06, 0.56);
+      rungs(k, -1.82, 0, 0, 3);
+    },
+  },
+  tower5: {
+    label: "5 m tower",
+    group: "Swimming pool",
+    size: [4, 2.1],
+    color: "#e9ecea",
+    poolside: true,
+    stand: 5,
+    ladders: [{ x: -1.9, side: 0, low: 0, high: 5 }],
+    make: (k, c) => {
+      platform(k, c, -1.9, 1.7, 5, 2);
+      rungs(k, -1.92, 0, 0, 5);
+    },
+  },
+  tower10: {
+    label: "10 m tower",
+    group: "Swimming pool",
+    size: [5.6, 2.5],
+    color: "#e9ecea",
+    poolside: true,
+    stand: 10,
+    ladders: [
+      { x: -2.7, side: -0.6, low: 0, high: 5 },
+      { x: -1.1, side: 0.6, low: 5, high: 10 },
+    ],
+    make: (k, c) => {
+      platform(k, c, -2.7, 1.2, 5, 2.4, -0.3);
+      platform(k, c, -1.1, 2.2, 10, 2.4);
+      rungs(k, -2.72, -0.6, 0, 5);
+      rungs(k, -1.12, 0.6, 5, 10);
+    },
+  },
+  lounger: {
+    label: "Sun lounger",
+    group: "Swimming pool",
+    size: [1.9, 0.7],
+    color: WHITE,
+    make: (k, c) => {
+      legs(k, METAL, 1.7, 0.6, 0.3).box(c, 0.25, 0.3, 0, 1.3, 0.06, 0.64);
+      k.beam(c, [-0.4, 0.34, -0.16], [-0.86, 0.78, -0.16], 0.3);
+      k.beam(c, [-0.4, 0.34, 0.16], [-0.86, 0.78, 0.16], 0.3);
+    },
+  },
+  lifebuoy: {
+    label: "Lifebuoy",
+    group: "Swimming pool",
+    size: [0.2, 0.8],
+    color: "#e2543a",
+    wall: true,
+    make: (k, c) => {
+      const p = (i: number): [number, number, number] => {
+        const t = (i / 12) * Math.PI * 2;
+        return [0, 1.4 + Math.sin(t) * 0.3, Math.cos(t) * 0.3];
+      };
+      for (let i = 0; i < 12; i++) k.beam(i % 3 ? c : WHITE, p(i), p(i + 1), 0.11);
+      k.box(WHITE, -0.07, 1, 0, 0.04, 0.8, 0.76);
+    },
   },
   column: {
     label: "Column",
