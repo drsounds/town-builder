@@ -253,6 +253,7 @@ export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
   const out = new Float32Array(positions.length);
   if (!b.interior) return out;
   const storeys = storeysOf(b);
+  const floors: { f: FloorLight; walls: Seg[] }[] = [];
   const p = positions;
   for (let i = 0; i < p.length; i += 9) {
     const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
@@ -269,7 +270,8 @@ export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
       (p[i + 2] + p[i + 5] + p[i + 8]) / 3 + oz,
     ];
     if (!inRing(mid, storeys[level].ring)) continue;
-    const f = floorLight(b, level)!;
+    floors[level] ??= { f: floorLight(b, level)!, walls: blockers(b, level) };
+    const { f, walls } = floors[level];
     // At the end of a wall, its light is measured clear of the wall that it meets.
     const wall = Math.abs(ny / l) < 0.3;
     const [cx, cz] = [0, 2].map((c) => {
@@ -278,7 +280,11 @@ export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
     });
     for (let k = i; k < i + 9; k += 3) {
       const [dx, dz] = [cx - p[k], cz - p[k + 2]];
-      const shift = wall ? Math.min(1, END / (Math.hypot(dx, dz) || 1)) : 0;
+      const far = Math.hypot(dx, dz);
+      const [sx, sz] = [p[k] + ox, p[k + 2] + oz];
+      const t = far > END ? END / far : 0;
+      const meets = wall && t && crosses(walls, sx + dx * t, sz + dz * t, sx - dx * t, sz - dz * t);
+      const shift = meets ? t : 0;
       const [x, z] = [p[k] + dx * shift + ox, p[k + 2] + dz * shift + oz];
       out[k] = Math.min(f.w - 1, Math.max(0, (x - f.x0) / f.cell)) + 0.5;
       out[k + 1] = Math.min(f.h - 1, Math.max(0, (z - f.z0) / f.cell)) + 0.5;
