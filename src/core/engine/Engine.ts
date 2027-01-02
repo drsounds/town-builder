@@ -357,7 +357,6 @@ export class Engine {
   /** Hides the mouse and lets it look around, as in a shooter. */
   private lockMouse() {
     if (isTouch() || this.locked) return;
-    if (this.unlockable) return playHud.patch({ looking: true });
     const el = this.renderer.domElement;
     if (!el.requestPointerLock) return this.lookRefused();
     try {
@@ -374,8 +373,10 @@ export class Engine {
   }
   private everLocked = false;
   private lookChanged() {
-    if (this.locked) this.everLocked = true;
-    else this.freed = performance.now();
+    if (this.locked) {
+      this.everLocked = true;
+      this.unlockable = false;
+    } else this.freed = performance.now();
     playHud.patch({ looking: this.locked });
   }
   private lookRefused() {
