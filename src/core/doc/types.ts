@@ -104,7 +104,8 @@ export type RoofType = (typeof ROOF_TYPES)[number];
 
 // ---------- inside a building ----------
 // Everything below is in the building's own space: x and z around its origin,
-// before it is turned. `level` counts floors from 0 at street level.
+// before it is turned. `level` counts floors from 0 at street level; basements
+// are -1, -2 and so on.
 
 export const FLOORINGS = [
   "parquet",
@@ -172,6 +173,10 @@ export type Lift = {
   ry: number;
   color: string;
 };
+/** A swimming pool in a floor. Its basin hangs down into the floor below, or the ground. */
+export type Pool = { id: string; level: number; points: V2[]; depth: number; color: string };
+/** Where this many floors above `level` are left out, for a high hall. */
+export type Hall = { id: string; level: number; points: V2[]; floors: number };
 /** Furniture; `y` is its height above the floor. */
 export type Item = {
   id: string;
@@ -223,6 +228,8 @@ export type Interior = {
   openings: Opening[];
   stairs: Stairs[];
   lifts: Lift[];
+  pools: Pool[];
+  halls: Hall[];
   items: Item[];
   posters: Poster[];
 };
@@ -232,6 +239,8 @@ export const PART_LISTS = [
   "openings",
   "stairs",
   "lifts",
+  "pools",
+  "halls",
   "items",
   "posters",
 ] as const;
@@ -244,6 +253,8 @@ export type Building = ObjectBase & {
   form: BuildingForm;
   floors: number;
   roof: RoofType;
+  /** Floors below the street; one if it isn't set. They show once the inside is modelled. */
+  basements?: number;
   shop: boolean;
   color: string;
   roofColor: string;

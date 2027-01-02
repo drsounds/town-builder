@@ -23,8 +23,9 @@ export class World {
   lifts: Lift[] = [];
 
   constructor(view: TownView) {
-    this.waters = view.town.waters;
-    this.ladders = view.town.ladders;
+    const indoors = view.swimming();
+    this.waters = [...view.town.waters, ...indoors.waters];
+    this.ladders = [...view.town.ladders, ...indoors.ladders];
     const out: number[] = [];
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
@@ -133,17 +134,18 @@ export class World {
     return best;
   }
 
-  /** The water around a point. Tunnels below the bed are dry. */
+  /** The water around a point, or the highest below it. Tunnels and rooms below the bed are dry. */
   waterAt(x: number, y: number, z: number): WaterBody | undefined {
-    return this.waters.find(
+    const here = this.waters.filter(
       (w) =>
-        y > w.bed - 1 &&
+        y > w.bed - (w.indoors ? 0.1 : 1) &&
         x > w.box.x0 &&
         x < w.box.x1 &&
         z > w.box.z0 &&
         z < w.box.z1 &&
         inMulti([x, z], w.poly),
     );
+    return here.reduce<WaterBody | undefined>((a, w) => (a && a.y > w.y ? a : w), undefined);
   }
 
   /** The ladder someone at (x, y, z) who heads for (dx, dz) would climb. */

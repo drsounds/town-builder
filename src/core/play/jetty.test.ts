@@ -48,7 +48,11 @@ const walker = (doc: TownDoc) => {
         g.setAttribute("position", new THREE.Float32BufferAttribute(part.positions, 3));
         return new THREE.Mesh(g);
       });
-  const world = new World({ town, solids } as unknown as TownView);
+  const world = new World({
+    town,
+    solids,
+    swimming: () => ({ waters: [], ladders: [] }),
+  } as unknown as TownView);
   const player = new Player({
     get: () => new THREE.MeshBasicMaterial(),
   } as unknown as Materials);

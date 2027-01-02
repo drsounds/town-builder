@@ -14,9 +14,11 @@ import {
 import { buildTown, type TownGeometry } from "../geometry/buildTown";
 import { boxOf, inMulti, inRing, ringDistance } from "../geometry/poly";
 import { cutBoxes, MeshBuilder } from "../geometry/MeshBuilder";
-import { storeysOf } from "../geometry/buildings";
+import { basementsOf, floorsOf, outset } from "../geometry/buildings";
+import { cutPits, type Pit } from "../geometry/pits";
 import {
   floorOf,
+  hallsOf,
   innerRing,
   partRing,
   levelMesh,
@@ -27,6 +29,7 @@ import { SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
 import { floorLight, lightAt, storeyAt } from "../geometry/light";
 import { indoorPlaces, lightFloors } from "./indoors";
 import { Materials, toGeometry } from "./materials";
+import { swimmingIn } from "./swimming";
 
 export const placeObject = (node: THREE.Object3D, o: TownObject, ground: number) => {
   node.position.set(o.x, ground + o.y, o.z);
@@ -143,10 +146,14 @@ export class TownView {
       (["nodes", "edges", "terrain", "fills", "walks", "waters", "jetties", "land"] as const).some(
         (k) => old[k] !== doc[k],
       );
-    if (land) {
-      this.town = buildTown(doc);
+    if (land) this.town = buildTown(doc);
+    const pits = this.pits(doc);
+    const dug = JSON.stringify(pits);
+    if (land || dug !== this.dug) {
+      this.dug = dug;
+      this.landMesh = cutPits(this.town.mesh, pits);
       clear(this.land);
-      for (const [key, part] of this.town.mesh.parts) {
+      for (const [key, part] of this.landMesh.parts) {
         const mesh = new THREE.Mesh(toGeometry(part), this.materials.get(key));
         mesh.name = `town-${key}`;
         mesh.receiveShadow = true;
@@ -156,6 +163,49 @@ export class TownView {
       }
     }
     if (force || land || old.objects !== doc.objects) this.updateObjects(doc);
+  }
+
+  /** Streets and ground, without what the basements and pools take out of it. */
+  landMesh = new MeshBuilder();
+  private dug = "";
+  private pits(doc: TownDoc): Pit[] {
+    const node = new THREE.Object3D();
+    const v = new THREE.Vector3();
+    return doc.objects.flatMap((b): Pit[] => {
+      const open = this.open?.id === b.id && this.open.level < 0;
+      if (b.type !== "building" || (!b.interior && !open)) return [];
+      // One that stands on a roof leaves the ground alone.
+      if (Math.abs(b.y) > 0.6) return [];
+      const ground = this.groundAt(b.x, b.z);
+      placeObject(node, b, ground);
+      node.updateMatrix();
+      const rings = basementsOf(b)
+        ? [outset(floorsOf(b)[0]!.ring, -0.04)]
+        : (b.interior?.pools ?? [])
+            .filter((p) => p.level === 0 && floorsOf(b)[0])
+            .map((p) => p.points);
+      return rings.map((ring) => ({
+        y: ground,
+        ring: ring.map((p): V2 => {
+          v.set(p[0], 0, p[1]).applyMatrix4(node.matrix);
+          return [v.x, v.z];
+        }),
+      }));
+    });
+  }
+
+  /** The pools inside the buildings, and the ladders there, for Walk. */
+  swimming() {
+    return swimmingIn(
+      (this.doc?.objects ?? [])
+        .filter((b): b is Building => b.type === "building" && !!b.interior)
+        .map((b) => {
+          const node = new THREE.Object3D();
+          placeObject(node, b, this.groundAt(b.x, b.z));
+          node.updateMatrix();
+          return { b, matrix: node.matrix };
+        }),
+    );
   }
 
   /** With `cabs`, elevators have cabins and doors, which Walk moves by itself. */
@@ -189,19 +239,24 @@ export class TownView {
         const g = toGeometry(part);
         g.setAttribute("indoors", new THREE.BufferAttribute(indoorPlaces(b, part.positions), 3));
         const mesh = new THREE.Mesh(g, this.materials.get(key));
-        mesh.castShadow = key !== "glass";
+        mesh.castShadow = key !== "glass" && key !== "pool-water";
         mesh.receiveShadow = true;
         Object.assign(mesh.userData, data);
         this.inside.add(mesh);
       }
     };
-    const s = storeysOf(b)[level];
+    const s = floorsOf(b)[level];
     if (!s) return;
     // The building's outside up to this floor, and the floor below through the stairwells.
     const above = { x: 0, z: 0, ry: 0, hx: 1e3, hz: 1e3, y0: s.y - 0.02, y1: 1e4 };
     add(cutBoxes(facadeMesh(b), [above]), {});
-    if (level > 0) {
-      const below = levelMesh(b, level - 1, { tops: false, low: false });
+    // Through high halls you see further down.
+    let down = level - 1;
+    for (const h of hallsOf(b))
+      if (level > h.level && level <= h.level + h.floors) down = Math.min(down, h.level);
+    for (let k = down; k < level; k++) {
+      if (!floorsOf(b)[k]) continue;
+      const below = levelMesh(b, k, { tops: false, low: false });
       add(below.shell, {});
       for (const p of below.parts) add(p.mesh, {});
     }
@@ -237,7 +292,7 @@ export class TownView {
   lifts(): LiftSpec[] {
     return (this.doc?.objects ?? []).flatMap((b) => {
       if (b.type !== "building" || !b.interior?.lifts.length) return [];
-      const storeys = storeysOf(b);
+      const storeys = floorsOf(b);
       const node = new THREE.Object3D();
       placeObject(node, b, this.groundAt(b.x, b.z));
       node.updateMatrix();
@@ -248,7 +303,9 @@ export class TownView {
           .premultiply(node.matrix),
         color: l.color,
         from: l.from,
-        stops: storeys.slice(l.from, l.to + 1).map((s) => floorOf(s)),
+        stops: Array.from({ length: l.to - l.from + 1 }, (_, i) => storeys[l.from + i])
+          .filter((s) => s !== undefined)
+          .map(floorOf),
       }));
     });
   }
@@ -259,7 +316,7 @@ export class TownView {
     for (const { b, back } of this.rooms) {
       const q = p.clone().applyMatrix4(back);
       const level = storeyAt(b, q.y);
-      if (level < 0 || !inRing([q.x, q.z], storeysOf(b)[level].ring)) continue;
+      if (level === null || !inRing([q.x, q.z], floorsOf(b)[level]!.ring)) continue;
       return lightAt(floorLight(b, level)!, [q.x, q.z]).slice(0, 3);
     }
     return null;
@@ -269,7 +326,7 @@ export class TownView {
   startInside(id: string, level: number, near: THREE.Vector3): THREE.Vector3 | null {
     const b = this.doc?.objects.find((k) => k.id === id);
     if (b?.type !== "building") return null;
-    const s = storeysOf(b)[level];
+    const s = floorsOf(b)[level];
     if (!s) return null;
     const node = new THREE.Object3D();
     placeObject(node, b, this.groundAt(b.x, b.z));
@@ -388,7 +445,7 @@ export class TownView {
       const mesh = new THREE.Mesh(g, this.materials.get(key));
       mesh.name = key;
       mesh.userData.owners = m.owners;
-      mesh.castShadow = key !== "glass";
+      mesh.castShadow = key !== "glass" && key !== "pool-water";
       mesh.receiveShadow = true;
       this.buildings.add(mesh);
     }
@@ -464,7 +521,7 @@ export class TownView {
     return [
       ...this.land.children.filter((m) => m.name !== "town-water" && m.name !== "town-lamp"),
       // Doors stand ajar, and you walk through them.
-      ...this.buildings.children.filter((m) => m.name !== "door"),
+      ...this.buildings.children.filter((m) => m.name !== "door" && m.name !== "pool-water"),
       ...this.scenery.children.filter((m) => SCENERY[m.userData.kind]?.solid),
       ...this.singles.children,
     ];

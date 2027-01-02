@@ -1,7 +1,8 @@
-import { addPart, editInside, findPart, movePart, starterInterior } from "@/core/doc/insideOps";
+import { addPart, editInside, findPart, movePart } from "@/core/doc/insideOps";
+import { sharesStairs, starterInterior } from "@/core/doc/layouts";
 import type { Building, Interior, PartOf, TownDoc, V2 } from "@/core/doc/types";
 import { project } from "@/core/geometry/poly";
-import { town, ui } from "@/core/store";
+import { goInside, toast, town, ui } from "@/core/store";
 
 /** Changes the inside of the building that is open. */
 export const editOpen = (change: (i: Interior) => void) => {
@@ -65,3 +66,15 @@ export const furnish = (b: Building) =>
     const k = d.objects.find((o) => o.id === b.id);
     if (k?.type === "building") k.interior = starterInterior(b, toStreet(town.get(), b));
   });
+
+/**
+ * Goes inside. Apartment and office buildings that were never opened get their
+ * shared stairwells first, with an apartment or office on either side.
+ */
+export const openBuilding = (b: Building) => {
+  if (!b.interior && sharesStairs(b)) {
+    furnish(b);
+    toast("Shared stairwells lead to every floor. Undo for an empty building.");
+  }
+  goInside(b.id);
+};

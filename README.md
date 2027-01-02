@@ -32,20 +32,25 @@ Every building stands the same way at a street: its front wall along the back of
 
 ### Inside a building
 
-Select a building and press **Model inside** to work on its floors. It is optional: a building you never open stays as it was. **Town** or Escape takes you back out.
+Select a building and press **Model inside** to work on its floors. It is optional: a building you never open stays as it was. Apartment and office buildings with three floors or more start with shared stairwells: stairs and an elevator from the basement to the top, and an apartment or office on either side of them on every floor. Undo for an empty building. **Town** or Escape takes you back out.
 
 | Tool    | What it does                                                                                                           |
 | ------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Select  | Pick, move, turn, copy and delete what is inside, or start with a furnished layout                                     |
 | Room    | Draw rooms or single walls, and set the floor and wall finishes                                                        |
 | Doors   | Doors, openings and windows, in inner walls and in the facade                                                          |
-| Stairs  | Straight, turning and spiral stairs, and elevators. They cut their own hole in the floor above                         |
+| Stairs  | Straight, turning and spiral stairs, elevators, and whole stairwells. They cut their own hole in the floor above       |
+| Pool    | Swimming pools, springboards, diving towers up to 10 m, and halls that are several floors high                         |
 | Furnish | Furniture and fittings for homes, shops, offices and bars                                                              |
 | Signs   | Posters, signs and neon with your own text, or a picture of your own, on inner walls or on the outside of the building |
 
+Buildings have a basement, unless you set **Basements** to 0; three is the most. You furnish it like any floor, but its outer walls have earth behind them.
+
+A pool hangs into the floor below, or goes into the ground, so how deep it can be depends on that. Diving boards and towers stand at the edge of a pool and turn to the water. The floors above open up where a tower needs the height. In Walk and FPS you can swim, climb the ladders and dive.
+
 Switch floors with the arrows at the top, or Page Up and Page Down. “Low walls” shows the walls cut low. R turns furniture before you place it.
 
-In Walk and FPS you can go in through the doors, climb the stairs and ride the elevators. The cabin comes when you stand at its door. Inside, tap a floor, press its number, or choose one with the wheel and press E. An elevator turns its doors away from walls by itself. The doors are glass, so you see the cabin pass.
+In Walk and FPS you can go in through the doors, climb the stairs and ride the elevators. The cabin comes when you stand at its door. Inside, tap a floor, press its number (0 for the basement), or choose one with the wheel and press E. An elevator turns its doors away from walls by itself. The doors are glass, so you see the cabin pass.
 
 Elevators can break down, when you ask them to. In the cabin or at any of its doors, **Jam** (J) gets it stuck between two floors, and **Restart** (R) gets it going again. **Crash** (P) breaks the cable: the cabin plunges and shatters at the bottom. From the lowest floors it goes up first, for a proper fall. If you ride along, you get up again and can walk out over the pieces. From outside, you see it through the glass doors. **Reset elevator** (R), at the bottom, puts the cabin back together. Until then it is out of order on every floor.
 

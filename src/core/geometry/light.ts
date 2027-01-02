@@ -1,9 +1,9 @@
 import type { Building, V2 } from "../doc/types";
-import { storeysOf } from "./buildings";
+import { floorsOf, levelsOf } from "./buildings";
 import { FURNITURE } from "./furniture";
-import { fromPart, innerRing, isOuter, OPENINGS, OUTER, wallLines } from "./interior";
+import { fromPart, innerRing, isOuter, OPENINGS, OUTER, poolLevels, wallLines } from "./interior";
 import { rgb } from "./objects";
-import { boxOf, dist, dot, inRing, norm, project, sub } from "./poly";
+import { boxOf, centroid, dist, dot, inRing, norm, project, sub } from "./poly";
 
 // How light spreads on one floor of a building, seen from above: in through
 // the doors and windows, out from the lamps, stopped by the walls, and back
@@ -80,7 +80,7 @@ const crosses = (segs: Seg[], px: number, pz: number, qx: number, qz: number) =>
 };
 
 const sources = (b: Building, level: number): Source[] => {
-  const s = storeysOf(b)[level];
+  const s = floorsOf(b)[level];
   const inside = b.interior;
   if (!s || !inside) return [];
   const out: Source[] = [];
@@ -114,12 +114,14 @@ const sources = (b: Building, level: number): Source[] => {
   // Every elevator has a lamp in its cabin.
   for (const l of inside.lifts)
     if (level >= l.from && level <= l.to) lamp([l.x, l.z], "#fff6d8", 0.8);
+  // Lamps under water.
+  for (const p of inside.pools) if (p.level === level) lamp(centroid(p.points), "#bfeaff", 0.55);
   const room = innerRing(s);
   return out.filter((k) => inRing(k.p, room)).map((k) => ({ ...k, dir: k.dir && norm(k.dir) }));
 };
 
 const bake = (b: Building, level: number): FloorLight => {
-  const s = storeysOf(b)[level];
+  const s = floorsOf(b)[level]!;
   const box = boxOf(s.ring);
   const cell = Math.max(CELL, (box.x1 - box.x0) / MOST, (box.z1 - box.z0) / MOST);
   const w = Math.ceil((box.x1 - box.x0) / cell) + 2 * PAD;
@@ -203,7 +205,7 @@ const bake = (b: Building, level: number): FloorLight => {
 const cache = new Map<string, FloorLight>();
 /** The light on one floor. Floors that are alike share theirs. */
 export const floorLight = (b: Building, level: number): FloorLight | null => {
-  const s = storeysOf(b)[level];
+  const s = floorsOf(b)[level];
   const i = b.interior;
   if (!s || !i) return null;
   const here = (o: { level: number }) => o.level === level;
@@ -216,6 +218,7 @@ export const floorLight = (b: Building, level: number): FloorLight | null => {
     i.items
       .filter((o) => here(o) && FURNITURE[o.kind]?.light !== undefined)
       .map((o) => [o.kind, o.x, o.z, o.color]),
+    i.pools.filter(here).map((p) => p.points),
     i.posters
       .filter((p) => here(p) && p.design === "neon")
       .map((p) => [p.x, p.z, p.ry, p.w, p.h, p.color]),
@@ -237,9 +240,21 @@ export const lightAt = (f: FloorLight, [x, z]: V2): number[] => {
   return [...f.data.subarray((j * f.w + k) * 4, (j * f.w + k) * 4 + 4)].map(decode);
 };
 
-/** The floor at a height in the building, or -1. */
-export const storeyAt = (b: Building, y: number) =>
-  storeysOf(b).findIndex((s) => y > s.y - 0.02 && y <= s.y + s.h - 0.02);
+/** The level at a height in the building. */
+export const storeyAt = (b: Building, y: number): number | null =>
+  levelsOf(b).find((level) => {
+    const s = floorsOf(b)[level]!;
+    return y > s.y - 0.02 && y <= s.y + s.h - 0.02;
+  }) ?? null;
+/** The level whose pool a point is in, as a basin hangs down from its floor. */
+const poolAt = (b: Building, [x, z]: V2, y: number): number | null => {
+  for (const p of b.interior?.pools ?? []) {
+    if (!floorsOf(b)[p.level]) continue;
+    const { top, bed } = poolLevels(b, p);
+    if (y > bed - 0.05 && y < top + 0.1 && inRing([x, z], p.points)) return p.level;
+  }
+  return null;
+};
 
 /** How far from a surface its light is measured, clear of the wall itself. */
 const OFF = 0.17;
@@ -247,13 +262,14 @@ const END = 0.15;
 
 /**
  * For every corner of a mesh in the building's space, where its light is: the
- * cell of its floor's light, and the floor counted from 1, or 0 outdoors.
+ * cell of its floor's light, and its level, or NaN outdoors.
  */
 export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
   const out = new Float32Array(positions.length);
+  for (let i = 2; i < out.length; i += 3) out[i] = NaN;
   if (!b.interior) return out;
-  const storeys = storeysOf(b);
-  const floors: { f: FloorLight; walls: Seg[] }[] = [];
+  const storeys = floorsOf(b);
+  const floors: Record<number, { f: FloorLight; walls: Seg[] }> = {};
   const p = positions;
   for (let i = 0; i < p.length; i += 9) {
     const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
@@ -263,13 +279,13 @@ export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
     const nz = u[0] * v[1] - u[1] * v[0];
     const l = Math.hypot(nx, ny, nz) || 1;
     const [ox, oz] = [(nx / l) * OFF, (nz / l) * OFF];
-    const level = storeyAt(b, (p[i + 1] + p[i + 4] + p[i + 7]) / 3 + (ny / l) * 0.02);
-    if (level < 0) continue;
     const mid: V2 = [
       (p[i] + p[i + 3] + p[i + 6]) / 3 + ox,
       (p[i + 2] + p[i + 5] + p[i + 8]) / 3 + oz,
     ];
-    if (!inRing(mid, storeys[level].ring)) continue;
+    const high = (p[i + 1] + p[i + 4] + p[i + 7]) / 3 + (ny / l) * 0.02;
+    const level = poolAt(b, mid, high) ?? storeyAt(b, high);
+    if (level === null || !inRing(mid, storeys[level]!.ring)) continue;
     floors[level] ??= { f: floorLight(b, level)!, walls: blockers(b, level) };
     const { f, walls } = floors[level];
     // At the end of a wall, its light is measured clear of the wall that it meets.
@@ -288,7 +304,7 @@ export const lightPlaces = (b: Building, positions: number[]): Float32Array => {
       const [x, z] = [p[k] + dx * shift + ox, p[k + 2] + dz * shift + oz];
       out[k] = Math.min(f.w - 1, Math.max(0, (x - f.x0) / f.cell)) + 0.5;
       out[k + 1] = Math.min(f.h - 1, Math.max(0, (z - f.z0) / f.cell)) + 0.5;
-      out[k + 2] = level + 1;
+      out[k + 2] = level;
     }
   }
   return out;

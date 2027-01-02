@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Building } from "../doc/types";
+import { levelsOf } from "../geometry/buildings";
 import { BRIGHTEST, floorLight, lightPlaces, type FloorLight } from "../geometry/light";
 
 // Light inside the buildings. Every floor's light is a small picture, all in
@@ -39,7 +40,10 @@ let places = new Map<FloorLight, [x: number, y: number]>();
 export const lightFloors = (buildings: Building[]) => {
   const floors = new Set<FloorLight>();
   for (const b of buildings)
-    for (let level = 0, f; (f = floorLight(b, level)); level++) floors.add(f);
+    for (const level of levelsOf(b)) {
+      const f = floorLight(b, level);
+      if (f) floors.add(f);
+    }
   if (floors.size === places.size && [...floors].every((f) => places.has(f))) return;
   places = new Map();
   let [x, y, row] = [LIT, 0, LIT];
@@ -71,8 +75,11 @@ export const indoorPlaces = (b: Building, positions: number[]): Float32Array => 
     cache.set(positions, (known = { b: b.interior, at: lightPlaces(b, positions) }));
   const out = known.at.slice();
   for (let i = 0; i < out.length; i += 3) {
-    if (!out[i + 2]) continue;
-    const at = places.get(floorLight(b, out[i + 2] - 1)!);
+    if (Number.isNaN(out[i + 2])) {
+      out[i + 2] = 0;
+      continue;
+    }
+    const at = places.get(floorLight(b, out[i + 2])!);
     out[i] = at ? out[i] + at[0] : LIT / 2;
     out[i + 1] = at ? out[i + 1] + at[1] : LIT / 2;
     out[i + 2] = 1;
@@ -89,7 +96,7 @@ export const litRoom = (g: THREE.BufferGeometry) => {
 };
 
 /** What can be inside a building. */
-const INDOORS = /^(kit|plaster|door|glass|floor-|paper-|art:)/;
+const INDOORS = /^(kit|plaster|door|glass|floor-|paper-|art:|pool-)/;
 
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin
   .replace(

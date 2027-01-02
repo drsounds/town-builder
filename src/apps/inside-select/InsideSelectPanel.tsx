@@ -4,7 +4,7 @@ import { FinishFields } from "@/apps/room/FinishFields";
 import { copyLevel } from "@/core/doc/insideOps";
 import type { Building } from "@/core/doc/types";
 import { storeysOf } from "@/core/geometry/buildings";
-import { DEFAULT_FINISH } from "@/core/geometry/interior";
+import { DEFAULT_FINISH, emptyInterior } from "@/core/geometry/interior";
 import { town, ui, useStore } from "@/core/store";
 import { editOpen, furnish, isBare } from "./actions";
 
@@ -31,7 +31,8 @@ export const InsideSelectPanel = () => {
   return (
     <>
       <Hint>
-        Tap anything to edit it. The other tools add rooms, doors, stairs, furniture and signs.
+        Tap anything to edit it. The other tools add rooms, doors, stairs, pools, furniture and
+        signs.
       </Hint>
       {empty && (
         <div className="py-2">
@@ -40,7 +41,7 @@ export const InsideSelectPanel = () => {
           </Button>
         </div>
       )}
-      {used && floors > 1 && (
+      {used && level + 1 < floors && (
         <div className="flex gap-2 py-2">
           {level + 1 < floors && (
             <Button
@@ -75,7 +76,11 @@ export const InsideSelectPanel = () => {
       </Row>
       {!empty && (
         <div className="py-2">
-          <Button icon={Trash2} danger onClick={() => change((k) => void delete k.interior)}>
+          <Button
+            icon={Trash2}
+            danger
+            onClick={() => change((k) => void (k.interior = emptyInterior()))}
+          >
             Remove everything inside
           </Button>
         </div>

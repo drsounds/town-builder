@@ -1,5 +1,6 @@
 import { Choice, Row, Stepper, Swatches, Toggle } from "@/components/controls";
 import { PALETTES, type BuildingLook } from "@/core/doc/objectOps";
+import { MOST_BASEMENTS } from "@/core/geometry/buildings";
 import type { BuildingForm, BuildingStyle, RoofType } from "@/core/doc/types";
 
 const STYLES: [BuildingStyle, string][] = [
@@ -64,6 +65,17 @@ export const BuildingFields = ({
         onChange={(floors) => onChange({ floors })}
       />
     </Row>
+    {value.form !== "saucer" && (
+      <Row label="Basements">
+        <Stepper
+          value={value.basements ?? 1}
+          min={0}
+          max={MOST_BASEMENTS}
+          step={1}
+          onChange={(basements) => onChange({ basements })}
+        />
+      </Row>
+    )}
     {!ROOFED.includes(value.form) && (
       <Row label="Roof" stack>
         <Choice value={value.roof} options={ROOFS} onChange={(roof) => onChange({ roof })} />

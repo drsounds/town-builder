@@ -50,7 +50,7 @@ export class Materials {
       return neon;
     }
     const m = new THREE.MeshLambertMaterial({
-      map: makeTexture(key),
+      map: makeTexture(key === "pool-water" ? "water" : key),
       vertexColors: TINTED.test(key),
     });
     m.name = key === "water" ? "town-water" : materialName(key);
@@ -65,6 +65,12 @@ export class Materials {
       m.transparent = true;
       m.opacity = 0.82;
       m.depthWrite = false;
+    }
+    if (key === "pool-water") {
+      // Seen from under water too.
+      Object.assign(m, { transparent: true, opacity: 0.5, depthWrite: false });
+      m.side = THREE.DoubleSide;
+      m.color.set("#9fe6f2");
     }
     if (key === "glass") {
       m.transparent = true;
@@ -112,8 +118,8 @@ export class Materials {
   }
 
   flow(time: number) {
-    const map = this.all.get("water")?.map;
-    if (map) map.offset.set((time * 0.015) % 1, (time * 0.03) % 1);
+    for (const key of ["water", "pool-water"])
+      this.all.get(key)?.map?.offset.set((time * 0.015) % 1, (time * 0.03) % 1);
   }
 }
 

@@ -123,6 +123,38 @@ export const storeysOf = (b: Building): Storey[] => {
   return s;
 };
 
+/** Height of a basement, from its floor to the one above. */
+export const BASEMENT_H = 3.2;
+export const MOST_BASEMENTS = 3;
+/** How many floors a building has below the street. What stands on legs has none. */
+export const basementsOf = (b: Building): number => {
+  const street = storeysOf(b)[0];
+  return street && street.y < 0.5 ? clamp(b.basements ?? 1, 0, MOST_BASEMENTS) : 0;
+};
+export type Floors = Record<number, Storey | undefined>;
+const floorCache = new WeakMap<Storey[], Floors[]>();
+/** All floors by their level: 0 at the street, and the basements from -1 down. */
+export const floorsOf = (b: Building): Floors => {
+  const storeys = storeysOf(b);
+  const n = basementsOf(b);
+  let known = floorCache.get(storeys);
+  if (!known) floorCache.set(storeys, (known = []));
+  if (!known[n]) {
+    const all: Floors = { ...storeys };
+    for (let k = 1; k <= n; k++)
+      all[-k] = { y: -k * BASEMENT_H, h: BASEMENT_H, ring: storeys[0].ring, reach: 0 };
+    known[n] = all;
+  }
+  return known[n];
+};
+/** The levels of a building's floors, from the lowest up. */
+export const levelsOf = (b: Building): number[] => {
+  const low = -basementsOf(b);
+  return Array.from({ length: storeysOf(b).length - low }, (_, i) => low + i);
+};
+/** What people call a floor: 1, 2, 3 and so on, and B1, B2 below the street. */
+export const floorName = (level: number) => (level < 0 ? `B${-level}` : `${level + 1}`);
+
 /** Keys: "facade-<style>", "shopfront", "roof", "plinth", "plaster", "neon", "neon-sign". Tinted. */
 export const buildingMesh = (b: Building): MeshBuilder => new Sculptor(b).build();
 

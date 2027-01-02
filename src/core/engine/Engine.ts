@@ -23,7 +23,8 @@ import { pickAt } from "./selection";
 import { Sky } from "./Sky";
 import { snapPoint, type Snap, type SnapTo } from "./Snapper";
 import { InsideSpace } from "./Inside";
-import { storeysOf } from "../geometry/buildings";
+import { clamp } from "../geometry/poly";
+import { floorsOf, levelsOf } from "../geometry/buildings";
 import { TownView } from "./TownView";
 import { indoors } from "./indoors";
 import { playAir, playThunder, type Air } from "../audio/ambience";
@@ -177,7 +178,7 @@ export class Engine {
     const { inside, mode } = ui.get();
     if (!inside || mode !== "build") return null;
     const b = town.get().objects.find((o) => o.id === inside.id);
-    if (b?.type !== "building" || !storeysOf(b)[inside.level]) return null;
+    if (b?.type !== "building" || !floorsOf(b)[inside.level]) return null;
     const old = this.floorSpace;
     if (old?.b === b && old.level === inside.level) return old;
     return (this.floorSpace = new InsideSpace(this.view, b, inside.level));
@@ -190,8 +191,10 @@ export class Engine {
       // The building may be gone or lower after an undo.
       const { id, level } = now.inside;
       const b = town.get().objects.find((o) => o.id === id);
-      const floors = b?.type === "building" ? storeysOf(b).length : 0;
-      const fixed = floors ? { id, level: Math.min(level, floors - 1) } : null;
+      const levels = b?.type === "building" ? levelsOf(b) : [];
+      const fixed = levels.length
+        ? { id, level: clamp(level, levels[0], levels[levels.length - 1]) }
+        : null;
       if (fixed?.level !== level) {
         // That runs this again with the right state.
         ui.patch({ inside: fixed, selection: null, ...(fixed ? {} : { tool: "select" }) });
@@ -805,8 +808,7 @@ export class Engine {
     else if (this.inside && /^Page(Up|Down)$/.test(e.code)) {
       const { id, level } = ui.get().inside!;
       const to = level + (e.code === "PageUp" ? 1 : -1);
-      if (to >= 0 && to < storeysOf(this.inside.b).length)
-        ui.patch({ inside: { id, level: to }, selection: null });
+      if (floorsOf(this.inside.b)[to]) ui.patch({ inside: { id, level: to }, selection: null });
     } else if (!mod) {
       const step = 30;
       const h = this.container.clientHeight;

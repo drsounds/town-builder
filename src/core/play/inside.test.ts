@@ -4,12 +4,20 @@ import { addPart } from "../doc/insideOps";
 import { readTown } from "../doc/townFile";
 import { emptyTown, IDENTITY, STAIR_KINDS, type Building, type V2 } from "../doc/types";
 import type { Materials } from "../engine/materials";
+import { swimmingIn } from "../engine/swimming";
 import type { TownView } from "../engine/TownView";
 import { buildTown } from "../geometry/buildTown";
-import { rectFootprint, storeysOf } from "../geometry/buildings";
+import { floorsOf, levelsOf, outset, rectFootprint, storeysOf } from "../geometry/buildings";
+import { cutPits } from "../geometry/pits";
+import { poolLadders, poolOutline } from "../geometry/pool";
+import { add } from "../geometry/poly";
+import { starterInterior } from "../doc/layouts";
 import {
   emptyInterior,
   floorOf,
+  fromPart,
+  opensFor,
+  poolLevels,
   LIFT_SIZE,
   liftTurn,
   stairSize,
@@ -41,16 +49,22 @@ const house = (): Building => ({
 /** The building on a lawn, and someone who walks in it. */
 const visit = (b: Building, start: V2, y = 0) => {
   const town = buildTown(emptyTown());
+  const land = cutPits(town.mesh, [{ y: 0, ring: outset(floorsOf(b)[0]!.ring, -0.04) }]);
   const meshes = (parts: Map<string, { positions: number[] }>) =>
     [...parts]
-      .filter(([key]) => key !== "door")
+      .filter(([key]) => key !== "door" && key !== "pool-water")
       .map(([, part]) => {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(part.positions, 3));
         return new THREE.Mesh(g);
       });
-  const solids = () => [...meshes(town.mesh.parts), ...meshes(wholeBuilding(b, false).parts)];
-  const world = new World({ town, solids } as unknown as TownView);
+  const solids = () => [...meshes(land.parts), ...meshes(wholeBuilding(b, false).parts)];
+  const floors = Object.fromEntries(levelsOf(b).map((l) => [l, floorOf(floorsOf(b)[l]!)]));
+  const world = new World({
+    town,
+    solids,
+    swimming: () => swimmingIn([{ b, matrix: new THREE.Matrix4() }]),
+  } as unknown as TownView);
   const stops = storeysOf(b).map(floorOf);
   world.lifts = b.interior!.lifts.map(
     (l) =>
@@ -59,7 +73,9 @@ const visit = (b: Building, start: V2, y = 0) => {
           matrix: new THREE.Matrix4().makeRotationY(l.ry).setPosition(l.x, 0, l.z),
           color: l.color,
           from: l.from,
-          stops: stops.slice(l.from, l.to + 1),
+          stops: levelsOf(b)
+            .filter((k) => k >= l.from && k <= l.to)
+            .map((k) => floors[k]),
         },
         () => new THREE.MeshBasicMaterial(),
       ),
@@ -77,7 +93,7 @@ const visit = (b: Building, start: V2, y = 0) => {
       player.step(1 / 60, x * k, z * k, false, false, world, [], first);
     }
   };
-  return { player, world, go, stops };
+  return { player, world, go, stops, floors };
 };
 
 test("a front door lets you in, and the wall beside it doesn't", () => {
@@ -333,4 +349,136 @@ test("in first person you gain speed, glide to a stop, jump and crouch", () => {
   expect(player.crouched).toBe(true);
   run(1, 0);
   expect(player.crouched).toBe(false);
+});
+
+/** Up two flights of stairs, from the landing in front to the landing above. */
+const flight = (b: Building, level: number): V2[] => {
+  const o = b.interior!.stairs.find((s) => s.level === level)!;
+  const [l, w] = stairSize("turn", floorsOf(b)[level]!.h);
+  return (
+    [
+      [-l / 2 - 0.7, -w / 4],
+      [l / 2 - 0.5, -w / 4],
+      [l / 2 - 0.5, w / 4],
+      [-l / 2 - 0.7, w / 4],
+    ] as V2[]
+  ).map((p) => fromPart(o, p));
+};
+
+test("a shared stairwell leads from the street to both sides, the basement and the top", () => {
+  for (const style of ["office", "plaster"] as const) {
+    const b = { ...house(), style };
+    b.interior = starterInterior(b, [0, 1]);
+    const { player, go, floors } = visit(b, [0, 9]);
+    const at = (level: number, what: string) =>
+      expect(player.position.y, `${style} ${what}`).toBeCloseTo(floors[level], 1);
+    const landing = flight(b, 0)[0];
+    const home = [
+      [0, landing[1]],
+      [0, landing[1] + 0.2],
+    ] as V2[];
+    for (const p of home) go(p, 7);
+    expect(player.position.z, style).toBeLessThan(landing[1] + 0.5);
+    at(0, "lobby");
+    const sides = (level: number) => {
+      for (const x of [-3.2, 3.2]) {
+        go([x, landing[1]], 2);
+        expect(player.position.x, `${style} side ${level}`).toBeCloseTo(x, 0);
+        go([0, landing[1]], 2);
+        at(level, `side ${level}`);
+      }
+    };
+    sides(0);
+    const [down, up] = [flight(b, -1).reverse(), flight(b, 0)];
+    for (const p of down) go(p, 3);
+    at(-1, "basement");
+    sides(-1);
+    for (const p of down.reverse()) go(p, 3);
+    at(0, "up again");
+    for (let level = 0; level < 3; level++) for (const p of level ? flight(b, level) : up) go(p, 3);
+    at(3, "top");
+    sides(3);
+    expect(b.interior.lifts.map((l) => [l.from, l.to])).toEqual([[-1, 3]]);
+  }
+});
+
+test("an elevator goes down to the basement", () => {
+  const b = house();
+  addPart(b.interior!, "lifts", { from: -1, to: 2, x: 0, z: 0, ry: 0, color: "#888888" });
+  const { player, world, go, floors } = visit(b, [3, 0], 0.1);
+  go([1.6, 0], 4);
+  go([0, 0], 3);
+  world.lifts[0].goTo(0);
+  go([0, 0], 8);
+  expect(player.position.y).toBeCloseTo(floors[-1], 1);
+  go([3, 0], 3);
+  expect(player.position.x).toBeCloseTo(3, 0);
+});
+
+test("pools in a basement and on a floor hold water to swim in, and ladders lead out", () => {
+  for (const level of [-1, 0, 1]) {
+    const b = house();
+    const points = poolOutline("rect", [-4, -2], [4, 2]);
+    addPart(b.interior!, "pools", { level, points, depth: 2, color: "#ffffff" });
+    const h = poolLevels(b, b.interior!.pools[0]);
+    const { player, world, go, floors } = visit(b, [0, 0], h.top + 0.5);
+    go([0.5, 0], 3);
+    expect(player.position.y, `in ${level}`).toBeLessThan(h.water);
+    expect(player.position.y, `in ${level}`).toBeGreaterThan(h.bed - 0.1);
+    expect(world.waterAt(player.position), `wet ${level}`).not.toBeNull();
+    const { p, out } = poolLadders(points)[0];
+    go(add(p, out, 0.6), 3);
+    go(add(p, out, -1.5), 6);
+    expect(player.position.y, `out ${level}`).toBeCloseTo(floors[level], 1);
+  }
+});
+
+test("a ten meter tower in the basement opens the floors above, for a dive", () => {
+  const b = house();
+  addPart(b.interior!, "pools", {
+    level: -1,
+    points: poolOutline("rect", [-2, -2], [7, 2]),
+    depth: 5,
+    color: "#ffffff",
+  });
+  addPart(b.interior!, "items", {
+    level: -1,
+    kind: "tower10",
+    x: -2,
+    y: 0,
+    z: 0,
+    ry: 0,
+    color: "#ffffff",
+  });
+  expect(opensFor(b, -1, 10)).toBeGreaterThan(1);
+  expect(opensFor({ ...b, floors: 2 }, -1, 10)).toBeNull();
+  const tower = b.interior!.items[0];
+  const at = (x: number, z: number) => fromPart(tower, [x, z]);
+  const { player, go, floors } = visit(b, at(-4, -0.6), floorOf(floorsOf(b)[-1]!) + 0.1);
+  go(at(-2, -0.6), 5);
+  expect(player.position.y).toBeCloseTo(floors[-1] + 5, 0);
+  go(at(-2, 0.6), 1);
+  go(at(0, 0.6), 5);
+  expect(player.position.y).toBeCloseTo(floors[-1] + 10, 0);
+  go(at(5, 0.3), 6);
+  expect(player.position.y).toBeLessThan(floors[-1]);
+});
+
+test("basements, pools and halls come back from a file", () => {
+  const b = { ...house(), basements: 2 };
+  const points = poolOutline("kidney", [-4, -2], [4, 2]);
+  addPart(b.interior!, "pools", { level: -2, points, depth: 2, color: "#ffffff" });
+  addPart(b.interior!, "halls", { level: -2, points, floors: 1 });
+  b.interior!.base[-2] = {
+    floor: "tiles",
+    floorColor: "#ffffff",
+    paper: "plain",
+    paperColor: "#ffffff",
+  };
+  const back = readTown(JSON.parse(JSON.stringify({ ...emptyTown(), objects: [b] })));
+  const k = back.doc.objects[0] as Building;
+  expect(k.basements).toBe(2);
+  expect(k.interior!.pools[0].points.length).toBe(28);
+  expect(k.interior!.halls[0]).toMatchObject({ level: -2, floors: 1 });
+  expect(k.interior!.base[-2]?.floor).toBe("tiles");
 });

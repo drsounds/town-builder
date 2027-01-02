@@ -76,6 +76,9 @@ It is pure, so the tests run without a browser.
 A `Building` can hold an `interior`: one level per floor, with walls, openings, stairs, furniture and posters, in the building's own space, so moving or turning the building takes everything along. Without one, the building is a plain shell.
 
 - `storeysOf` in `buildings.ts` gives the height and the outline of each floor that is large enough to stand on, for any form.
+- Levels count from 0 at the street, and basements from -1 down. `floorsOf` looks a floor up by level and `levelsOf` lists them; use those rather than `storeysOf`, which only has the floors above ground. `pits.ts` cuts basements and pools out of the ground, for buildings with an interior.
+- `doc/layouts.ts` has the layouts to start from: shared stairwells where the building is a box with room for them (`sharesStairs`), else one household. `addStairwell` also serves the Stairs tool.
+- `pool.ts` shapes the pools. `engine/swimming.ts` hands them, and every ladder indoors, to `World` as waters of the town. `hallsOf` gives the parts of floors that are left out: halls that were drawn, and those that diving towers need.
 - `interior.ts` turns a level into triangles: `levelMesh` for the floor being edited, cut open at the top, and `wholeBuilding` for the town, where doors and windows also go through the facade.
 - `furniture.ts` is the catalogue of furniture.
 - `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.

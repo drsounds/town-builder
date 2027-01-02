@@ -14,7 +14,8 @@ import type { Air } from "../audio/ambience";
 import { Soundscape } from "../audio/Soundscape";
 
 export type LiftHud = {
-  first: number;
+  /** The level of its lowest floor, negative for a basement. */
+  from: number;
   floors: number;
   at: number;
   pick: number;
@@ -36,7 +37,7 @@ export const playHud = new Store<{
   speed: number;
   canEnter: boolean;
   driving: boolean;
-  /** In an elevator: its floors (numbered from `first`), where it is, and where E sends it. */
+  /** In an elevator: its floors (from `from` up), where it is, and where E sends it. */
   lift: LiftHud | null;
   /** First person: whether the mouse looks around without a button. */
   looking: boolean;
@@ -174,7 +175,7 @@ export class PlaySession {
       if (code === "KeyE") this.use();
       const { lift } = this;
       if (lift && code === "KeyQ") this.ride(lift.stop - 1);
-      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+      const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
       if (lift && digit) this.ride(+digit[1] - 1 - lift.spec.from);
       if (code === "KeyJ") this.liftDo("jam");
       if (code === "KeyP") this.liftDo("plunge");
@@ -499,7 +500,7 @@ export class PlaySession {
     if (!ridden) this.picked = null;
     const lift: LiftHud | null = cab
       ? {
-          first: cab.spec.from + 1,
+          from: cab.spec.from,
           floors: cab.spec.stops.length,
           at: cab.at,
           pick: this.pick(cab),

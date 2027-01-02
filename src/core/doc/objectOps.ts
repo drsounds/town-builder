@@ -41,7 +41,7 @@ export const footprintWorld = (b: Building): Ring => {
 
 export type BuildingLook = Pick<
   Building,
-  "style" | "form" | "floors" | "roof" | "shop" | "color" | "roofColor" | "accent"
+  "style" | "form" | "floors" | "roof" | "shop" | "color" | "roofColor" | "accent" | "basements"
 >;
 
 export const PALETTES: Record<

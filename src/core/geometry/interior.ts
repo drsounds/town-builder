@@ -1,6 +1,7 @@
 import type {
   Building,
   Finish,
+  Hall,
   Interior,
   Item,
   Lift,
@@ -8,6 +9,7 @@ import type {
   OpeningKind,
   PartList,
   PartOf,
+  Pool,
   Poster,
   Room,
   StairKind,
@@ -15,11 +17,12 @@ import type {
   V2,
 } from "../doc/types";
 import { PART_LISTS } from "../doc/types";
-import { buildingMesh, outset, storeysOf, type Storey } from "./buildings";
+import { buildingMesh, floorsOf, levelsOf, outset, type Floors, type Storey } from "./buildings";
 import { FURNITURE, furnitureMesh } from "./furniture";
 import { triangulate } from "./ground";
 import { at, cutBoxes, MeshBuilder, type CutBox, type P3 } from "./MeshBuilder";
 import { Kit, rgb } from "./objects";
+import { POOL_RIM, poolMesh, type PoolLevels } from "./pool";
 import {
   add,
   area,
@@ -72,6 +75,8 @@ export const emptyInterior = (): Interior => ({
   openings: [],
   stairs: [],
   lifts: [],
+  pools: [],
+  halls: [],
   items: [],
   posters: [],
 });
@@ -103,7 +108,7 @@ const turned = (p: V2, ry: number): V2 => {
 /** A point of something placed at `o`, from its own space to the building's. */
 export const fromPart = (o: { x: number; z: number; ry: number }, p: V2): V2 =>
   add([o.x, o.z], turned(p, o.ry));
-const rectAt = (o: { x: number; z: number; ry: number }, hx: number, hz: number): Ring =>
+export const rectRing = (o: { x: number; z: number; ry: number }, hx: number, hz: number): Ring =>
   [
     [-hx, -hz],
     [hx, -hz],
@@ -131,6 +136,8 @@ const serves = (l: Pick<Lift, "from" | "to">, level: number) => level >= l.from 
 export const partRing = (b: Building, list: PartList, p: PartOf[PartList]): Ring => {
   switch (list) {
     case "rooms":
+    case "pools":
+    case "halls":
       return (p as Room).points;
     case "walls": {
       const [a, c] = (p as { points: V2[] }).points;
@@ -139,22 +146,95 @@ export const partRing = (b: Building, list: PartList, p: PartOf[PartList]): Ring
       return [add(a, n, t), add(c, n, t), add(c, n, -t), add(a, n, -t)];
     }
     case "openings":
-      return rectAt(p as Opening, 0.25, (p as Opening).width / 2);
+      return rectRing(p as Opening, 0.25, (p as Opening).width / 2);
     case "stairs": {
       const s = p as Stairs;
-      const [l, w] = stairSize(s.kind, storeysOf(b)[s.level]?.h ?? 3);
-      return rectAt(s, l / 2, w / 2);
+      const [l, w] = stairSize(s.kind, floorsOf(b)[s.level]?.h ?? 3);
+      return rectRing(s, l / 2, w / 2);
     }
     case "lifts":
-      return rectAt(p as Lift, LIFT_SIZE / 2, LIFT_SIZE / 2);
+      return rectRing(p as Lift, LIFT_SIZE / 2, LIFT_SIZE / 2);
     case "items": {
       const [d, w] = (FURNITURE[(p as Item).kind] ?? FURNITURE.chair).size;
-      return rectAt(p as Item, d / 2, w / 2);
+      return rectRing(p as Item, d / 2, w / 2);
     }
     case "posters":
-      return rectAt(p as Poster, 0.08, (p as Poster).w / 2);
+      return rectRing(p as Poster, 0.08, (p as Poster).w / 2);
   }
 };
+
+/** How deep a pool may be: to the floor below, or into the ground. */
+export const deepest = (b: Building, level: number) => (floorsOf(b)[level - 1]?.h ?? 6.1) - 0.1;
+export const SHALLOWEST = 1.2;
+/** The outline of a pool as it fits on a floor, or why it doesn't. */
+export const fitPool = (b: Building, level: number, ring: Ring): Ring | string => {
+  const room = outset(innerRing(floorsOf(b)[level]!), -0.35);
+  const points = intersect([[ring]], [[room]])[0]?.[0];
+  if (!points || Math.abs(area(points)) < 2)
+    return "Draw the pool inside the building, at least 2 m² of it.";
+  const inside = b.interior;
+  const shell = outset(ccw(points), 0.3);
+  const ways = [
+    ...(inside?.stairs ?? [])
+      .filter((s) => s.level === level || s.level === level - 1)
+      .map((s) => partRing(b, "stairs", s)),
+    ...(inside?.lifts ?? [])
+      .filter((l) => serves(l, level) || serves(l, level - 1))
+      .map((l) => partRing(b, "lifts", l)),
+  ];
+  if (ways.some((w) => intersect([[shell]], [[ccw(w)]]).length))
+    return "There are stairs or an elevator in the way.";
+  if (openAt(hallsOf(b), level).some((h) => intersect([[shell]], [[ccw(h.points)]]).length))
+    return "This part of the floor is open to a hall below.";
+  return points;
+};
+export const poolLevels = (b: Building, p: Pool): PoolLevels => {
+  const top = floorOf(floorsOf(b)[p.level]!);
+  const depth = clamp(p.depth, SHALLOWEST, deepest(b, p.level));
+  return { top, water: top - POOL_RIM, bed: top - depth };
+};
+
+/** Room over the top of a diving tower. */
+const HEADROOM = 2;
+/** How high it is from a floor to the ceiling `up` floors above it. */
+export const clearance = (b: Building, level: number, up: number) => {
+  const [low, high] = [floorsOf(b)[level], floorsOf(b)[level + up]];
+  return low && high ? ceilingOf(high) - floorOf(low) : 0;
+};
+/** How many floors above must open for something this high, or null if the building is too low. */
+export const opensFor = (b: Building, level: number, stand: number): number | null => {
+  for (let up = 0; floorsOf(b)[level + up]; up++)
+    if (clearance(b, level, up) >= stand + HEADROOM) return up;
+  return null;
+};
+/** The high halls of a building: those that were drawn, and those around diving towers. */
+export const hallsOf = (b: Building): Omit<Hall, "id">[] => {
+  const inside = b.interior;
+  if (!inside) return [];
+  const towers = inside.items.flatMap((o): Omit<Hall, "id">[] => {
+    const stand = FURNITURE[o.kind]?.stand;
+    const s = floorsOf(b)[o.level];
+    if (!stand || !s) return [];
+    const floors = opensFor(b, o.level, stand) ?? 0;
+    if (!floors) return [];
+    // Over the tower and the pool it stands at.
+    const own = outset(ccw(partRing(b, "items", o)), 0.5);
+    const pool = inside.pools.find(
+      (p) => p.level === o.level && ringDistance([o.x, o.z], p.points) < 0.5,
+    );
+    const whole = union([[own], ...(pool ? [[outset(ccw(pool.points), 0.4)]] : [])]);
+    return intersect(whole, [[innerRing(s)]]).map(([points]) => ({
+      level: o.level,
+      points,
+      floors,
+    }));
+  });
+  return [...inside.halls, ...towers];
+};
+const ccw = (r: Ring): Ring => (area(r) > 0 ? r : [...r].reverse());
+/** The halls that leave out the floor of this level. */
+const openAt = (halls: Omit<Hall, "id">[], level: number) =>
+  halls.filter((h) => level > h.level && level <= h.level + h.floors);
 
 // ---------- walls ----------
 
@@ -164,7 +244,7 @@ export type WallLine = { a: V2; b: V2; half: number; outer: boolean };
 const sides = (r: Ring): [V2, V2][] => r.map((p, i) => [p, r[(i + 1) % r.length]]);
 
 export const wallLines = (b: Building, level: number): WallLine[] => {
-  const s = storeysOf(b)[level];
+  const s = floorsOf(b)[level];
   if (!s) return [];
   const out: WallLine[] = sides(outset(s.ring, -OUTER / 2)).map(([a, c]) => ({
     a,
@@ -188,8 +268,8 @@ export const wallLines = (b: Building, level: number): WallLine[] => {
 export const liftTurn = (b: Building, l: Omit<Lift, "id"> & { id?: string }): number => {
   const others = { ...(b.interior ?? emptyInterior()) };
   others.lifts = others.lifts.filter((o) => o.id !== l.id);
-  const floors = storeysOf(b)
-    .map((s, level) => ({ room: innerRing(s), level }))
+  const floors = levelsOf(b)
+    .map((level) => ({ room: innerRing(floorsOf(b)[level]!), level }))
     .filter(({ level }) => serves(l, level))
     .map((f) => ({ ...f, lines: wallLines({ ...b, interior: others }, f.level) }));
   const blocked = (ry: number) => {
@@ -255,22 +335,24 @@ class Level {
   private readonly rooms: Room[];
   private readonly base: Finish;
   private readonly shafts: Ring[];
+  private readonly halls: Omit<Hall, "id">[];
   /** The gaps in the walls that a door or a window fills. */
   private readonly framed: Ring[];
 
   constructor(
     private readonly b: Building,
-    private readonly storeys: Storey[],
+    storeys: Floors,
     private readonly level: number,
     private readonly to: Shell,
   ) {
-    this.s = storeys[level];
+    this.s = storeys[level]!;
     this.inside = b.interior ?? emptyInterior();
     this.y0 = floorOf(this.s);
     this.y1 = ceilingOf(this.s);
     this.rooms = this.inside.rooms.filter((r) => r.level === level);
     this.base = this.inside.base[level] ?? DEFAULT_FINISH;
     this.framed = this.inside.openings.filter((o) => o.level === level).map((o) => this.gapOf(o));
+    this.halls = hallsOf(b);
     this.shafts = this.inside.lifts
       .filter((l) => serves(l, level))
       .map((l) => partRing(b, "lifts", l));
@@ -298,8 +380,14 @@ class Level {
         .map((s) => partRing(this.b, "stairs", s)),
       ...this.inside.lifts
         .filter((l) => serves(l, from) && serves(l, from + 1))
-        .map((l) => rectAt(l, LIFT_SIZE / 2 - INNER / 2, LIFT_SIZE / 2 - INNER / 2)),
+        .map((l) => rectRing(l, LIFT_SIZE / 2 - INNER / 2, LIFT_SIZE / 2 - INNER / 2)),
+      ...openAt(this.halls, from + 1).map((h) => h.points),
     ].map((r) => [r]);
+  }
+
+  /** The pools in the floor of a level. */
+  private pools(level: number): MultiPoly {
+    return this.inside.pools.filter((p) => p.level === level).map((p) => [p.points]);
   }
 
   private flat(key: string, poly: MultiPoly, y: number, up: number, color: P3, tile = 1) {
@@ -324,7 +412,7 @@ class Level {
     // Without its ceiling, the floor ends in a dark band where the facade stands.
     const band = this.to.tops ? subtract(whole, [[innerRing(this.s)]]) : [];
     this.flat("plaster", band, this.y0, 1, CUT);
-    let rest = subtract(subtract(whole, band), this.holes(0));
+    let rest = subtract(subtract(whole, band), [...this.holes(0), ...this.pools(this.level)]);
     for (let i = this.rooms.length - 1; i >= 0; i--) {
       const r = this.rooms[i];
       this.flat(`floor-${r.floor}`, intersect(rest, [[r.points]]), this.y0, 1, rgb(r.floorColor));
@@ -339,7 +427,8 @@ class Level {
         const into: V2 = inRing(add(mid, n, 0.02), ring) ? n : [-n[0], -n[1]];
         this.upright("plaster", p, q, this.s.y - SLAB, this.y0, into, [0.55, 0.53, 0.5]);
       }
-    this.flat("plaster", subtract(whole, this.holes(1)), this.y1, -1, [0.86, 0.85, 0.82], 4);
+    const above = [...this.holes(1), ...this.pools(this.level + 1)];
+    this.flat("plaster", subtract(whole, above), this.y1, -1, [0.86, 0.85, 0.82], 4);
   }
 
   private upright(key: string, p: V2, q: V2, y0: number, y1: number, out: V2, color: P3) {
@@ -371,9 +460,11 @@ class Level {
     const solid = intersect(
       union([
         ...subtract(ring, [[innerRing(s)]]),
-        ...this.rooms.flatMap((r) => frame(r.points)),
+        ...subtract(
+          [...this.rooms.flatMap((r) => frame(r.points)), ...free],
+          openAt(this.halls, this.level).map((h) => [h.points]),
+        ),
         ...this.shafts.flatMap(frame),
-        ...free,
       ]),
       ring,
     );
@@ -398,7 +489,7 @@ class Level {
   }
 
   private gapOf(o: Opening): Ring {
-    return rectAt(o, isOuter(this.s, o) ? 0.3 : 0.16, o.width / 2);
+    return rectRing(o, isOuter(this.s, o) ? 0.3 : 0.16, o.width / 2);
   }
 
   private gaps(): { ring: Ring; low: number; high: number }[] {
@@ -414,7 +505,7 @@ class Level {
         .filter((l) => serves(l, this.level))
         .map((l) => {
           const [x, z] = fromPart(l, [LIFT_SIZE / 2, 0]);
-          return { ring: rectAt({ x, z, ry: l.ry }, 0.16, LIFT_DOOR / 2), low: 0, high: 2.12 };
+          return { ring: rectRing({ x, z, ry: l.ry }, 0.16, LIFT_DOOR / 2), low: 0, high: 2.12 };
         }),
     ];
   }
@@ -433,7 +524,11 @@ class Level {
           // The outside has the facade. Behind it the wall is closed, so that
           // no light from the room shows through the seams between its pieces.
           if (ringDistance(mid, s.ring) < 0.01 && !to.low) {
-            if (to.tops) continue;
+            if (to.tops) {
+              // Under the street there is no facade.
+              if (this.level < 0) this.upright("plaster", p, q, y0, y1, out, CUT);
+              continue;
+            }
             // At doors and windows it goes on behind the frame, as its own
             // seams are in the same places. At a corner it stays inside.
             const d = norm(sub(q, p));
@@ -598,6 +693,22 @@ const stairMesh = (kind: StairKind, rise: number, color: string) => {
   return k.m;
 };
 
+/** The railing around a hall, on a floor that it leaves out. */
+const hallRailing = (ring: Ring, open: (p: V2) => boolean) => {
+  const k = new Kit();
+  const hex = "#3b4046";
+  for (const [a, b] of sides(ring)) {
+    const n = Math.max(1, Math.round(dist(a, b) / 0.5));
+    for (let i = 0; i < n; i++) {
+      const [p, q] = [lerp2(a, b, i / n), lerp2(a, b, (i + 1) / n)];
+      if (!open(lerp2(p, q, 0.5))) continue;
+      for (const y of [0.1, 0.6, 1]) k.beam(hex, at(p, y), at(q, y), y === 1 ? 0.06 : 0.04);
+      k.box(hex, p[0], 0, p[1], 0.03, 1, 0.03).box(hex, q[0], 0, q[1], 0.03, 1, 0.03);
+    }
+  }
+  return k.m;
+};
+
 /** The railing around the hole that stairs leave in the floor above. */
 const stairwell = (kind: StairKind, rise: number, open: (p: V2) => boolean) => {
   const k = new Kit();
@@ -728,7 +839,7 @@ export const partMesh = (
   facade = true,
 ): MeshBuilder => {
   const m = new MeshBuilder();
-  const storeys = storeysOf(b);
+  const storeys = floorsOf(b);
   switch (list) {
     case "openings": {
       const o = part as Opening;
@@ -759,6 +870,11 @@ export const partMesh = (
       }
       break;
     }
+    case "pools": {
+      const o = part as Pool;
+      if (storeys[o.level]) m.place(poolMesh(o.points, poolLevels(b, o), o.color));
+      break;
+    }
     case "items": {
       const o = part as Item;
       const s = storeys[o.level];
@@ -776,28 +892,57 @@ export const partMesh = (
   return m;
 };
 
+/** Parts that are in a floor itself, not things on it. */
+const SHAPED: PartList[] = ["rooms", "walls", "halls"];
+
 const onLevel = (list: PartList, p: PartOf[PartList], level: number) =>
   list === "lifts" ? serves(p as Lift, level) : (p as Room).level === level;
 
 /** Parts that no longer fit in the outline, after the building changed, are left out. */
-const fits = (s: Storey, list: PartList, p: PartOf[PartList]) => {
-  if (list === "rooms" || list === "walls") return true;
-  const { x, z } = p as Item;
+const fits = (s: Storey, list: PartList, p: PartOf[PartList], halls: Omit<Hall, "id">[] = []) => {
+  if ("points" in p) return true;
+  const { x, z, level } = p as Item;
+  // Nor does what would hang in the air of a hall.
+  if (list === "items" || (list === "openings" && !isOuter(s, p as Opening)))
+    if (openAt(halls, level).some((h) => inRing([x, z], h.points))) return false;
   return inRing([x, z], s.ring) || ringDistance([x, z], s.ring) < s.reach + 0.5;
 };
 
 const railings = (b: Building, level: number, m: MeshBuilder) => {
-  const storeys = storeysOf(b);
+  const storeys = floorsOf(b);
   const inside = b.interior!;
   const below = storeys[level - 1];
-  if (!below) return;
+  const here = storeys[level];
+  if (!below || !here) return;
+  const halls = openAt(hallsOf(b), level);
+  const wells = [
+    ...inside.stairs
+      .filter((o) => o.level === level || o.level === level - 1)
+      .map((o) => partRing(b, "stairs", o)),
+    ...inside.lifts.filter((l) => serves(l, level)).map((l) => partRing(b, "lifts", l)),
+  ];
+  halls.forEach((h, i) => {
+    const room = innerRing(here);
+    m.place(
+      hallRailing(
+        outset(ccw(h.points), 0.04),
+        (p) =>
+          inRing(p, room) &&
+          ringDistance(p, room) > 0.12 &&
+          !wells.some((r) => inRing(p, r)) &&
+          !halls.some((o, j) => i !== j && inRing(p, o.points)),
+      ),
+      0,
+      floorOf(here),
+    );
+  });
   for (const s of inside.stairs) {
     if (s.level !== level - 1 || !fits(below, "stairs", s)) continue;
     const next = [
       ...inside.stairs.filter((o) => o.level === level).map((o) => partRing(b, "stairs", o)),
       ...inside.lifts.filter((l) => serves(l, level)).map((l) => partRing(b, "lifts", l)),
     ];
-    const room = innerRing(storeys[level]);
+    const room = innerRing(here);
     m.place(
       stairwell(s.kind, below.h, (p) => {
         const q = fromPart(s, p);
@@ -808,7 +953,7 @@ const railings = (b: Building, level: number, m: MeshBuilder) => {
         );
       }),
       s.x,
-      floorOf(storeys[level]),
+      floorOf(here),
       s.z,
       s.ry,
     );
@@ -818,19 +963,19 @@ const railings = (b: Building, level: number, m: MeshBuilder) => {
 /** Floors, walls and railings of one level, and its parts one by one. */
 export const levelMesh = (b: Building, level: number, view: { tops: boolean; low: boolean }) => {
   const shell = new MeshBuilder();
-  const storeys = storeysOf(b);
+  const storeys = floorsOf(b);
   const parts: { list: PartList; id: string; mesh: MeshBuilder }[] = [];
   if (!storeys[level]) return { shell, parts };
   new Level(b, storeys, level, { m: shell, ...view }).run();
   if (b.interior) {
     railings(b, level, shell);
+    const halls = hallsOf(b);
     for (const list of PART_LISTS)
       for (const p of b.interior[list])
         if (
-          list !== "rooms" &&
-          list !== "walls" &&
+          !SHAPED.includes(list) &&
           onLevel(list, p, level) &&
-          fits(storeys[level], list, p)
+          fits(storeys[level]!, list, p, halls)
         )
           parts.push({ list, id: p.id, mesh: partMesh(b, list, p, true, level, !view.tops) });
   }
@@ -839,7 +984,7 @@ export const levelMesh = (b: Building, level: number, view: { tops: boolean; low
 
 /** What doors, windows, stairs and elevators cut out of the building's outside. */
 const exteriorCuts = (b: Building): CutBox[] => {
-  const storeys = storeysOf(b);
+  const storeys = floorsOf(b);
   const out: CutBox[] = [];
   for (const o of b.interior?.openings ?? []) {
     const s = storeys[o.level];
@@ -868,7 +1013,7 @@ const exteriorCuts = (b: Building): CutBox[] => {
     if (low && high) hole(partRing(b, "stairs", s), s.ry, floorOf(low), floorOf(high) + 0.1);
   }
   for (const l of b.interior?.lifts ?? []) {
-    const [low, high] = [storeys[l.from], storeys[clamp(l.to, 0, storeys.length - 1)]];
+    const [low, high] = [storeys[l.from], storeys[clamp(l.to, 0, Math.max(...levelsOf(b)))]];
     if (low && high) hole(partRing(b, "lifts", l), l.ry, floorOf(low), ceilingOf(high));
   }
   return out;
@@ -883,21 +1028,22 @@ export const wholeBuilding = (b: Building, cabs = true): MeshBuilder => {
   const out = facadeMesh(b);
   const inside = b.interior;
   if (!inside) return out;
-  const storeys = storeysOf(b);
-  storeys.forEach((s, level) => {
+  const storeys = floorsOf(b);
+  const halls = hallsOf(b);
+  for (const level of levelsOf(b)) {
+    const s = storeys[level]!;
     new Level(b, storeys, level, { m: out, tops: false, low: false }).run();
     railings(b, level, out);
     for (const list of PART_LISTS)
       for (const p of inside[list])
         if (
           list !== "lifts" &&
-          list !== "rooms" &&
-          list !== "walls" &&
+          !SHAPED.includes(list) &&
           (p as Item).level === level &&
-          fits(s, list, p)
+          fits(s, list, p, halls)
         )
           out.place(partMesh(b, list, p));
-  });
+  }
   for (const l of inside.lifts) out.place(partMesh(b, "lifts", l, cabs));
   return out;
 };

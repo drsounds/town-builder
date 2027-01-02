@@ -14,6 +14,7 @@ export const StairsPanel = () => {
             ["turn", "Two flights"],
             ["spiral", "Spiral"],
             ["lift", "Elevator"],
+            ["well", "Stairwell"],
           ]}
           onChange={(kind) => stairsSettings.patch({ kind })}
         />
@@ -38,9 +39,11 @@ export const StairsPanel = () => {
         />
       </Row>
       <Hint>
-        {s.kind === "lift"
-          ? "Tap to place. It stops at every floor, and its doors turn away from walls. Try it in Walk or FPS."
-          : "Tap to place. Stairs climb one floor, and the floor above opens for them."}
+        {s.kind === "well"
+          ? "Tap to place. A shared stairwell has stairs, an elevator and a door on every floor, from the basement to the top."
+          : s.kind === "lift"
+            ? "Tap to place. It stops at every floor, and its doors turn away from walls. Try it in Walk or FPS."
+            : "Tap to place. Stairs climb one floor, and the floor above opens for them."}
       </Hint>
     </>
   );
