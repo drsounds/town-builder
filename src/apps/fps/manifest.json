@@ -1,0 +1,9 @@
+{
+  "id": "fps",
+  "name": "FPS",
+  "version": "1.0.0",
+  "description": "Walk through the town in first person, as in a classic shooter.",
+  "kind": "mode",
+  "order": 15,
+  "shortcut": "KeyV"
+}

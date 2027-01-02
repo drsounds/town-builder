@@ -11,6 +11,19 @@ const RADIUS = 0.38;
 const STEP = 0.55;
 /** Meters per second up a ladder. */
 const CLIMB = 1.7;
+/** How tall the pedestrian is, standing and crouching. */
+const TALL = 1.78;
+const LOW = 1.15;
+/** First person, after Half-Life: you gain and lose speed, and steer a little in the air. */
+const FIRST = { run: 5.8, slow: 2.8, crouch: 2, swim: 2.6, gain: 10, drag: 6, air: 0.8, most: 9 };
+const ROOM = 0.27;
+const AROUND = Array.from({ length: 8 }, (_, i) => {
+  const a = (i * Math.PI) / 4;
+  return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+});
+
+/** How someone in first person moves: they face where they look, and may walk slowly or crouch. */
+export type FirstPerson = { yaw: number; slow: boolean; crouch: boolean };
 
 /** The pedestrian. */
 export class Player {
@@ -19,6 +32,9 @@ export class Player {
   readonly mesh = new THREE.Group();
   private vy = 0;
   private grounded = true;
+  private vx = 0;
+  private vz = 0;
+  crouched = false;
   private stride = 0;
   private pace = 0;
   private readonly limbs: THREE.Mesh[] = [];
@@ -50,7 +66,7 @@ export class Player {
     this.position.copy(p);
     this.safe.copy(p);
     this.yaw = yaw;
-    this.vy = 0;
+    this.vx = this.vy = this.vz = 0;
     this.sync(0);
   }
 
@@ -63,13 +79,29 @@ export class Player {
     jump: boolean,
     world: World,
     cars: Iterable<Vehicle>,
+    first?: FirstPerson,
   ) {
     const wish = Math.hypot(dx, dz);
     const water = world.waterAt(this.position.x, this.position.y, this.position.z);
     const swim = !!water && this.position.y < water.y - 0.9;
+    this.crouched =
+      (!!first?.crouch && !swim) ||
+      // No room to stand up.
+      (this.crouched &&
+        world.ceiling(this.position.x, this.position.y + LOW - 0.1, this.position.z, 0.75) !==
+          null);
     const speed = (swim ? 2.6 : run ? 7.5 : 3.6) * Math.min(1, wish);
+    if (first) {
+      this.yaw = first.yaw;
+      if (wish > 0.05) {
+        const { x, y, z } = this.position;
+        const ladder = world.ladderAt(x, y, z, dx, dz);
+        if (ladder) return this.climb(ladder, dt);
+      }
+      this.glide(dt, dx, dz, first, swim, jump, world);
+    }
     this.pace += (speed - this.pace) * (1 - Math.exp(-dt * 12));
-    if (wish > 0.05) {
+    if (!first && wish > 0.05) {
       const turn = -Math.atan2(dz, dx) - this.yaw;
       this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
       const { x, y, z } = this.position;
@@ -95,13 +127,19 @@ export class Player {
     } else {
       this.grounded = false;
       this.vy -= (swim ? 4 : 15) * dt;
+      const tall = this.crouched ? LOW : TALL;
+      if (this.vy > 0) {
+        const { x, y: feet, z } = this.position;
+        const top = world.ceiling(x, feet + 1, z, tall - 1 + this.vy * dt);
+        if (top !== null) this.vy = Math.min(0, top - tall - feet);
+      }
       this.position.y += this.vy * dt;
     }
     if (swim && this.vy < 0) {
       this.position.y += (water.y - 1.15 - this.position.y) * (1 - Math.exp(-dt * 4));
       this.vy *= Math.exp(-dt * 6);
     }
-    if (this.position.y <= y) {
+    if (this.position.y <= y && this.vy <= 0) {
       this.position.y = y;
       this.vy = 0;
       this.grounded = true;
@@ -127,14 +165,72 @@ export class Player {
     this.sync(0.6);
   }
 
-  private walk(mx: number, mz: number, world: World) {
+  /** One moment in first person: friction, then speed towards where you want to go. */
+  private glide(
+    dt: number,
+    dx: number,
+    dz: number,
+    { slow, crouch }: FirstPerson,
+    swim: boolean,
+    jump: boolean,
+    world: World,
+  ) {
+    const wish = Math.hypot(dx, dz);
+    const top = swim
+      ? FIRST.swim
+      : crouch || this.crouched
+        ? FIRST.crouch
+        : slow
+          ? FIRST.slow
+          : FIRST.run;
+    const speed = top * Math.min(1, wish);
+    const floats = !this.grounded && !swim;
+    // A jump right after landing keeps its speed.
+    if (!floats && !jump) {
+      const v = Math.hypot(this.vx, this.vz);
+      const keep = v > 1e-3 ? Math.max(0, v - Math.max(v, 1.5) * FIRST.drag * dt) / v : 0;
+      this.vx *= keep;
+      this.vz *= keep;
+    }
+    if (wish > 0.05) {
+      const [x, z] = [dx / wish, dz / wish];
+      const room = (floats ? Math.min(speed, FIRST.air) : speed) - (this.vx * x + this.vz * z);
+      const gain = Math.min(Math.max(0, room), FIRST.gain * speed * dt);
+      this.vx += x * gain;
+      this.vz += z * gain;
+    }
+    const v = Math.hypot(this.vx, this.vz);
+    const cap = v > FIRST.most ? FIRST.most / v : 1;
+    this.vx *= cap;
+    this.vz *= cap;
+    const { x, z } = this.position;
+    const [mx, mz] = [this.vx * dt, this.vz * dt];
+    const heights = this.crouched ? [STEP + 0.05, LOW - 0.1] : [STEP + 0.05, 1.3, TALL - 0.1];
+    this.walk(mx, mz, world, heights);
+    // What a wall took away is gone.
+    const [rx, rz] = [this.position.x - x, this.position.z - z];
+    if (Math.hypot(rx, rz) < Math.hypot(mx, mz) * 0.99) {
+      this.vx = rx / dt;
+      this.vz = rz / dt;
+    }
+    // Keeps the eyes out of the walls beside you. Lower down it would push you off steep stairs.
+    const from = new THREE.Vector3();
+    for (const dir of AROUND)
+      for (const h of heights.slice(1)) {
+        const hit = world.cast(from.copy(this.position).setY(this.position.y + h), dir, ROOM);
+        if (hit && Math.abs(hit.normal.y) < 0.7)
+          this.position.addScaledVector(dir, hit.distance - ROOM);
+      }
+  }
+
+  private walk(mx: number, mz: number, world: World, heights = [STEP + 0.05, 1.3]) {
     const move = new THREE.Vector3(mx, 0, mz);
     for (let pass = 0; pass < 2; pass++) {
       const l = move.length();
       if (l < 1e-5) return;
       const dir = move.clone().divideScalar(l);
       let hit: ReturnType<World["cast"]> = null;
-      for (const h of [STEP + 0.05, 1.3]) {
+      for (const h of heights) {
         const from = this.position.clone();
         from.y += h;
         const k = world.cast(from, dir, l + RADIUS);

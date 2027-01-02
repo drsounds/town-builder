@@ -43,15 +43,15 @@ Select a building and press **Model inside** to work on its floors. It is option
 
 Switch floors with the arrows at the top, or Page Up and Page Down. “Low walls” shows the walls cut low. R turns furniture before you place it.
 
-In Walk you can go in through the doors, climb the stairs and ride the elevators, with the Up and Down buttons or E and Q.
+In Walk and FPS you can go in through the doors, climb the stairs and ride the elevators. The cabin comes when you stand at its door. Inside, tap a floor, press its number, or choose one with the wheel and press E. An elevator turns its doors away from walls by itself.
 
-**Testing the town:** Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
+**Testing the town:** FPS (see below), Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
 ## Time, seasons and weather
 
 Press the clock at the top to open **Time and weather** (or C while building). It also works while you walk, drive or fly.
 
-- **Time and date:** the sun and the moon follow the date, about as far north as Stockholm, so summer nights are light and winter days short. Windows and street lamps light up in the dark.
+- **Time and date:** the sun and the moon follow the date, about as far north as Stockholm, so summer nights are light and winter days short. Windows and street lamps light up in the dark. Inside the buildings, daylight comes in at the doors and windows, and the lamps you place light their rooms at night.
 - **Clock:** stopped, in real time, or faster. “Set to now” uses the time of your device. The time is saved with the town.
 - **Season:** grass and leaves change through the year, trees stand bare in winter, and snow settles on the ground and the roofs. The season buttons jump to that part of the year.
 - **Weather:** clear, fair, cloudy, rain, storm, snow or fog. “Changing” varies through the day and suits the season. Rain and snow stay outside the buildings.
@@ -71,6 +71,20 @@ Dragging with one finger or the left mouse button always moves the view, whichev
 - **Straight angles:** hold Alt while drawing lines, for steps of 15 degrees.
 
 When no tool is on, a click or tap picks what is under it and switches to Select, whichever tool was picked.
+
+### First person (FPS)
+
+Moves as in Half-Life or Counter-Strike: you gain and lose speed, and steer a little in the air.
+
+| Control                   | What it does                                         |
+| ------------------------- | ---------------------------------------------------- |
+| Mouse                     | Looks around. Escape frees it, a click takes it back |
+| WASD, Shift, C            | Walk, go slowly, crouch                              |
+| Right mouse button, Space | Jump                                                 |
+| E                         | Use: send the elevator, get in or out of a car       |
+| V                         | Changes to Walk, from behind, and back               |
+
+On a phone: the stick walks, a drag looks around, and there are buttons for Jump, Crouch, cars and floors.
 
 ## Files
 

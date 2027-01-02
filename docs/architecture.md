@@ -60,7 +60,11 @@ A `Building` can hold an `interior`: one level per floor, with walls, openings, 
 - `furniture.ts` is the catalogue of furniture.
 - `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.
 - Apps with `"scope": "inside"` in their manifest take the toolbar's place while `ui.inside` is set. Shortcuts only have to be unique within a scope.
-- `play/Lift.ts` runs the elevators in Walk.
+- `play/Lift.ts` runs the elevators in Walk and FPS, and `liftTurn` in `interior.ts` keeps their doors clear of walls.
+
+## First person
+
+The `fps` mode is the same `PlaySession` as Walk with another camera and another way to move (`glide` in `Player.ts`). The engine hides the mouse with pointer lock. Where a page may not, as in some frames, the mouse looks around while it is visible, and the edges of the picture keep the view turning.
 
 ## Time, seasons and weather
 
@@ -68,6 +72,12 @@ A `Building` can hold an `interior`: one level per floor, with walls, openings, 
 - `core/sky/clock.ts` runs the clock. The town (`settings.time`) keeps the time it was last set to, and a running clock is written back every half minute, so it isn't an edit every frame. Undo leaves time and weather alone.
 - `engine/Sky.ts` has the light, the sky dome and the fog, and eases from one weather to the next. `Clouds.ts` and `Precipitation.ts` draw around the camera. `Precipitation` takes a height picture from above to keep rain out of the buildings.
 - `engine/weathering.ts` adds snow, wetness, cloud shadows and leaf colours to the materials listed there. A new outdoor material must be added to its list to get snow.
+
+## Light inside buildings
+
+`geometry/light.ts` works out the light of each floor on a grid seen from above: daylight from the openings in the facade, and light from lamps (furniture with `light`), neon signs and elevators. Walls stop it, doors let it through, and it bounces. Floors that are alike share their result. It is pure.
+
+`engine/indoors.ts` puts all floors in one texture. Corners of a building's mesh carry the attribute `indoors`, their place in it. Where that is set, the material uses the floor's light instead of the sky's. The sun still comes in through the shadow map. Use `litRoom` for a mesh of its own that should look like it is in a lit room, such as an elevator's cabin. None of this is in the `.glb`.
 
 ## Conventions
 

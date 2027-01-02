@@ -39,7 +39,7 @@ export const StairsPanel = () => {
       </Row>
       <Hint>
         {s.kind === "lift"
-          ? "Tap to place. It stops at every floor, and it runs when you walk in."
+          ? "Tap to place. It stops at every floor, and its doors turn away from walls. Try it in Walk or FPS."
           : "Tap to place. Stairs climb one floor, and the floor above opens for them."}
       </Hint>
     </>

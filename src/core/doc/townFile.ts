@@ -9,6 +9,7 @@ import {
   WALLPAPERS,
   ROAD_TYPES,
   ROOF_TYPES,
+  type Building,
   type Finish,
   type Interior,
   type PropValue,
@@ -19,6 +20,7 @@ import {
   type V2,
 } from "./types";
 import { DAY, DEFAULT_TIME, HOUR, MINUTE, parseTime, startOfDay, writeTime } from "../sky/calendar";
+import { liftTurn } from "../geometry/interior";
 import { WEATHER_CHOICES } from "../sky/weather";
 
 // Reading and writing town files. A file may come from anywhere, so everything
@@ -168,7 +170,7 @@ const readObject = (o: Loose): TownObject | null => {
     case "building": {
       const footprint = points(o.footprint);
       if (footprint.length < 3) return null;
-      return {
+      const b: Building = {
         ...base,
         type: "building",
         style: oneOf(o.style, BUILDING_STYLES, "plaster"),
@@ -182,6 +184,9 @@ const readObject = (o: Loose): TownObject | null => {
         footprint,
         ...(isObject(o.interior) ? { interior: readInterior(o.interior) } : {}),
       };
+      // Towns from before elevators turned away from walls may have some nobody can enter.
+      for (const l of b.interior?.lifts ?? []) l.ry = liftTurn(b, l);
+      return b;
     }
     case "scenery":
       return { ...base, type: "scenery", kind: text(o.kind, "tree") };
