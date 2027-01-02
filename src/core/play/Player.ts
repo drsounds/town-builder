@@ -33,7 +33,10 @@ export class Player {
   yaw = 0;
   readonly mesh = new THREE.Group();
   private vy = 0;
-  private grounded = true;
+  grounded = true;
+  swimming = false;
+  /** On a ladder. */
+  climbing = false;
   private vx = 0;
   private vz = 0;
   crouched = false;
@@ -103,6 +106,8 @@ export class Player {
     const wish = Math.hypot(dx, dz);
     const water = world.waterAt(this.position.x, this.position.y, this.position.z);
     const swim = !!water && this.position.y < water.y - 0.9;
+    this.swimming = swim;
+    this.climbing = false;
     this.crouched =
       (!!first?.crouch && !swim) ||
       // No room to stand up.
@@ -174,6 +179,7 @@ export class Player {
   private climb({ p, out, top }: Ladder, dt: number) {
     this.vy = 0;
     this.grounded = false;
+    this.climbing = true;
     const over = this.position.y >= top;
     const away = over ? -0.5 : 0.4;
     const pull = 1 - Math.exp(-dt * (over ? 6 : 10));

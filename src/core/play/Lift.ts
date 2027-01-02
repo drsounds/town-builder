@@ -144,6 +144,11 @@ export class Lift {
     return { distance: t, normal: this.front.clone().multiplyScalar(d.x > 0 ? -1 : 1) };
   }
 
+  /** How far the doors are open, from 0 to 1. */
+  get opened() {
+    return this.open;
+  }
+
   /** The floor the cabin is at or on its way to. */
   get stop() {
     return this.target;

@@ -10,6 +10,8 @@ import { Player } from "./Player";
 import { laneStart, Traffic, type Obstacle, type TrafficCar } from "./Traffic";
 import { Vehicle } from "./Vehicle";
 import { World } from "./World";
+import type { Air } from "../audio/ambience";
+import { Soundscape } from "../audio/Soundscape";
 
 export type LiftHud = {
   first: number;
@@ -51,6 +53,7 @@ export class PlaySession {
   private readonly input = new Input();
   private readonly player: Player;
   private readonly traffic: Traffic;
+  private readonly sound = new Soundscape();
   /** AI cars and the 3D car each one drives. */
   private readonly driven = new Map<TrafficCar, Vehicle>();
   /** Cars without a driver, the player's own among them. */
@@ -238,7 +241,10 @@ export class PlaySession {
   /** Sends the elevator to one of its stops. */
   ride = (stop: number) => {
     this.picked = null;
-    this.lift?.goTo(stop);
+    const { lift } = this;
+    if (lift?.spec.stops[stop] === undefined) return;
+    this.sound.button();
+    lift.goTo(stop);
   };
   /** An elevator out of order, around the player or behind the door in front of them. */
   private get broken(): Lift | undefined {
@@ -259,10 +265,13 @@ export class PlaySession {
   /** Breaks the elevator the player stands in or in front of, or gets a broken one going again. */
   liftDo = (what: LiftAction) => {
     const { broken } = this;
-    if (what !== "reset") (this.lift ?? this.atDoor)?.[what]();
+    const near = this.lift ?? this.atDoor;
+    if (broken || near) this.sound.button();
+    if (what !== "reset") near?.[what]();
     else if (broken && this.resets(broken)) broken.reset();
   };
   private liftEvent = (event: LiftEvent, l: Lift) => {
+    this.sound.lift(event, l);
     const rides = l.holds(this.player.position);
     const force = { jam: 0.5, snap: 0.45, crash: 1, restart: 0.15, mend: 0, mended: 0 }[event];
     const far = l.middle.distanceTo(this.player.position);
@@ -318,6 +327,7 @@ export class PlaySession {
     this.parked.delete(v);
     this.car = v;
     this.player.mesh.visible = false;
+    this.sound.door(v.position, true);
   }
 
   private leave() {
@@ -325,6 +335,7 @@ export class PlaySession {
     if (!v) return;
     this.car = null;
     v.speed = 0;
+    this.sound.door(v.position, false);
     this.parked.add(v);
     this.stepOut(v);
     this.player.mesh.visible = true;
@@ -355,7 +366,8 @@ export class PlaySession {
     this.input.look(dx, dy);
   }
 
-  update(dt: number) {
+  /** `snow` is how deep it lies, from 0 to 1. */
+  update(dt: number, air: Air, snow: number) {
     const [lx, ly] = this.input.takeLook();
     if (lx || ly) this.idleLook = 1.6;
     else this.idleLook = Math.max(0, this.idleLook - dt);
@@ -406,7 +418,21 @@ export class PlaySession {
     }
     this.follow(dt);
     this.shake(dt);
-    this.shine();
+    const indoors = this.shine();
+    this.sound.update(dt, {
+      world: this.world,
+      player: this.player,
+      car: this.car,
+      throttle: y,
+      brake: this.input.brake,
+      traffic: this.driven,
+      flying: fly,
+      indoors: !fly && (indoors || !!this.lift),
+      focus: this.focus,
+      camera: this.camera,
+      air,
+      snow,
+    });
     const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
     const canEnter = !fly && !this.car && !!this.reachable();
     const ridden = this.lift;
@@ -444,15 +470,17 @@ export class PlaySession {
     this.camera.rotateZ(wave() * 0.12);
   }
 
+  /** Lights the player in a room. Returns whether there is one. */
   private shine() {
     const p = this.player.position;
     const lit = this.car ? null : this.view.lampsAt(this.lamp.position.copy(p).setY(p.y + 1));
     this.lamp.intensity = lit ? 2.5 * this.view.materials.night : 0;
-    if (!lit) return;
+    if (!lit) return false;
     this.lamp.color.setRGB(lit[0] + 0.12, lit[1] + 0.12, lit[2] + 0.12);
     // Above the player, on the side that shows.
     this.lamp.position.subVectors(this.camera.position, p).setY(0).clampLength(0, 1).add(p);
     this.lamp.position.y += 2.1;
+    return true;
   }
 
   private fly(dt: number, x: number, y: number) {

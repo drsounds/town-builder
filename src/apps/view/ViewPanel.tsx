@@ -44,6 +44,19 @@ export const ViewPanel = ({ engine }: { engine: Engine }) => {
         value={u.underground}
         onChange={(underground) => ui.patch({ underground })}
       />
+      <Toggle label="Sound" value={u.sound} onChange={(sound) => ui.patch({ sound })} />
+      {u.sound && (
+        <Row label="Volume">
+          <Slider
+            value={Math.round(u.volume * 100)}
+            min={5}
+            max={100}
+            step={5}
+            unit="%"
+            onChange={(v) => ui.patch({ volume: v / 100 })}
+          />
+        </Row>
+      )}
       <Toggle label="Shadows" value={u.shadows} onChange={(shadows) => ui.patch({ shadows })} />
       <Toggle label="Year 2000 pixels" value={u.retro} onChange={(retro) => ui.patch({ retro })} />
       <div className="pt-2">

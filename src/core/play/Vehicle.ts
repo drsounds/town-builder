@@ -18,10 +18,13 @@ export class Vehicle {
   speed = 0;
   private slide = new THREE.Vector2();
   private vy = 0;
-  private grounded = true;
+  grounded = true;
+  /** How hard it ran into something this moment, in meters per second. */
+  hit = 0;
   private pitch = 0;
   private roll = 0;
-  private wet = 0;
+  /** Seconds in deep water. */
+  wet = 0;
   private readonly safe = { p: new THREE.Vector3(), yaw: 0, t: 0 };
 
   constructor(readonly mesh: THREE.Object3D) {}
@@ -43,6 +46,11 @@ export class Vehicle {
     return -Math.sin(this.yaw);
   }
 
+  /** How much it slides sideways, in meters per second. */
+  get slip() {
+    return Math.abs(this.slide.y * this.dirX - this.slide.x * this.dirZ);
+  }
+
   /** Lifts the car back onto its last good spot. */
   rescue() {
     this.place(this.safe.p.x, this.safe.p.y + 0.5, this.safe.p.z, this.safe.yaw);
@@ -51,6 +59,7 @@ export class Vehicle {
   step(dt: number, c: Controls, world: World, others: Iterable<Vehicle>) {
     const top = 34;
     const back = -9;
+    this.hit = 0;
     if (this.grounded) {
       const push =
         c.throttle *
@@ -140,6 +149,7 @@ export class Vehicle {
       const n = new THREE.Vector2(hit.normal.x, hit.normal.z).normalize();
       const into = this.slide.dot(n);
       if (into >= 0) continue;
+      this.hit = Math.max(this.hit, -into);
       // Scrape along walls, bounce a little off what is straight ahead.
       this.slide.addScaledVector(n, -into * 1.25);
       this.speed = (this.slide.x * this.dirX + this.slide.y * this.dirZ) * 0.96;
@@ -165,6 +175,7 @@ export class Vehicle {
         this.position.z += n.y * (2.05 - d);
         const into = this.slide.dot(n);
         if (into < 0) {
+          this.hit = Math.max(this.hit, -into);
           this.slide.addScaledVector(n, -into * 1.3);
           this.speed = this.slide.x * this.dirX + this.slide.y * this.dirZ;
         }

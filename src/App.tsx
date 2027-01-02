@@ -32,6 +32,12 @@ const Toast = () => {
 
 /** Number and letter keys for tools, modes and panels. */
 const onShortcut = (e: KeyboardEvent) => {
+  if (
+    e.code === "KeyM" &&
+    !(e.ctrlKey || e.metaKey || e.altKey || e.repeat) &&
+    !(e.target instanceof HTMLElement && e.target.closest("input, textarea, select"))
+  )
+    return ui.patch({ sound: !ui.get().sound });
   if (ui.get().mode !== "build" || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
   const shown = [
