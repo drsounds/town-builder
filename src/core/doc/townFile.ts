@@ -18,6 +18,8 @@ import {
   type TownObject,
   type V2,
 } from "./types";
+import { DAY, DEFAULT_TIME, HOUR, MINUTE, parseTime, startOfDay, writeTime } from "../sky/calendar";
+import { WEATHER_CHOICES } from "../sky/weather";
 
 // Reading and writing town files. A file may come from anywhere, so everything
 // in it is checked; parts that make no sense are left out.
@@ -36,6 +38,12 @@ const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T)
   options.includes(v as T) ? (v as T) : fallback;
 const color = (v: unknown, fallback: string) =>
   typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+/** Files from before there were dates only have an hour. */
+const readTime = (s: Loose): string => {
+  if (typeof s.time === "string" && parseTime(s.time) !== null) return s.time;
+  const day = startOfDay(parseTime(DEFAULT_TIME)!);
+  return writeTime(day + Math.min(DAY - MINUTE, num(s.timeOfDay, 14, 0, 24) * HOUR));
+};
 const points = (v: unknown): V2[] =>
   Array.isArray(v)
     ? v
@@ -275,7 +283,13 @@ export const readTown = (raw: unknown): { doc: TownDoc; assets: Record<string, s
   }));
   const s = isObject(raw.settings) ? raw.settings : {};
   doc.settings = {
-    timeOfDay: num(s.timeOfDay, 14, 0, 24),
+    time: readTime(s),
+    clockSpeed: num(s.clockSpeed, 0, 0, 1000),
+    weather: oneOf(
+      s.weather,
+      WEATHER_CHOICES.map(([k]) => k),
+      "fair",
+    ),
     traffic: Math.round(num(s.traffic, 12, 0, 60)),
     driveSide: oneOf(s.driveSide, ["right", "left"], "right"),
   };

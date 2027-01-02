@@ -3,24 +3,11 @@ import { Button, Choice, Row, Slider, Toggle } from "@/components/controls";
 import type { Engine } from "@/core/engine/Engine";
 import { town, ui, useStore } from "@/core/store";
 
-const clock = (h: number) =>
-  `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
-
 export const ViewPanel = ({ engine }: { engine: Engine }) => {
   const s = useStore(town, (d) => d.settings);
   const u = useStore(ui);
   return (
     <>
-      <Row label="Time of day">
-        <Slider
-          value={s.timeOfDay}
-          min={0}
-          max={24}
-          step={0.25}
-          format={clock}
-          onChange={(v) => town.tweak((d) => void (d.settings.timeOfDay = v))}
-        />
-      </Row>
       <Row label="AI cars">
         <Slider
           value={s.traffic}

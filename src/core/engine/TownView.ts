@@ -68,6 +68,7 @@ export class TownView {
   private open: { id: string; level: number; low: boolean } | null = null;
   /** Editor-only parts such as node markers; hidden while playing. */
   showHelpers = true;
+  private bare = false;
   private doc: TownDoc | null = null;
   private readonly buildingCache = [new WeakMap<object, MeshBuilder>(), new WeakMap()];
   private readonly kits = new Map<string, THREE.BufferGeometry>();
@@ -293,9 +294,18 @@ export class TownView {
     return best && new THREE.Vector3(best[0], floorOf(s), best[1]).applyMatrix4(node.matrix);
   }
 
-  kit(kind: string) {
-    let g = this.kits.get(kind);
-    if (!g) this.kits.set(kind, (g = toGeometry(sceneryMesh(kind).parts.get("kit")!)));
+  /** Trees with leaves, or without them. */
+  setBare(bare: boolean) {
+    if (bare === this.bare) return;
+    this.bare = bare;
+    for (const mesh of this.scenery.children as THREE.InstancedMesh[])
+      if (SCENERY[mesh.userData.kind]?.bare) mesh.geometry = this.kit(mesh.userData.kind, bare);
+  }
+
+  kit(kind: string, bare = false) {
+    const key = bare && SCENERY[kind]?.bare ? `${kind}-bare` : kind;
+    let g = this.kits.get(key);
+    if (!g) this.kits.set(key, (g = toGeometry(sceneryMesh(kind, bare).parts.get("kit")!)));
     return g;
   }
 
@@ -355,7 +365,11 @@ export class TownView {
       this.buildings.add(mesh);
     }
     for (const [kind, k] of kinds) {
-      const mesh = new THREE.InstancedMesh(this.kit(kind), this.materials.get("kit"), k.ids.length);
+      const mesh = new THREE.InstancedMesh(
+        this.kit(kind, this.bare),
+        this.materials.get(SCENERY[kind]?.leaves ? "leaves" : "scenery"),
+        k.ids.length,
+      );
       k.at.forEach((m, i) => mesh.setMatrixAt(i, m));
       mesh.userData.ids = k.ids;
       mesh.userData.kind = kind;

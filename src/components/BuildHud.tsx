@@ -5,6 +5,7 @@ import type { Engine } from "@/core/engine/Engine";
 import { town, ui, useStore, type PlayMode } from "@/core/store";
 import { saveState } from "@/lib/storage";
 import { GlassPanel, HudIconButton } from "./HudControls";
+import { ClockPill } from "./ClockPill";
 import { DrawButton } from "./DrawButton";
 import { InsideBar } from "./InsideBar";
 import { Inspector } from "./Inspector";
@@ -27,7 +28,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
   const ViewIcon = registry.get("view")!.icon;
   const Panel = active?.Panel;
   const Side = side?.Panel;
-  const toggle = (p: "town" | "view") =>
+  const toggle = (p: "town" | "view" | "weather") =>
     ui.patch({ panel: panel === p ? null : p, selection: null });
   const sheet = `max-h-[46dvh] ${inside ? "md:max-h-[calc(100dvh-264px)]" : "md:max-h-[calc(100dvh-210px)]"}`;
 
@@ -72,7 +73,10 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
                 <Redo2 className="h-5 w-5" />
               </button>
             </div>
+            <ClockPill className="max-md:hidden" />
           </div>
+          {/* On phones the building's own bar needs the room. */}
+          <ClockPill className={inside ? "hidden" : "md:hidden"} />
           <InsideBar />
           {hint && (
             <div className="ui-surface-strong ui-ink self-start rounded-lg px-3 py-1.5 text-[15px] tabular-nums">
@@ -106,7 +110,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
           <GlassPanel
             title={side!.manifest.name}
             onClose={() => ui.patch({ panel: null })}
-            className={`w-full md:absolute md:w-80 ${sheet} ${panel === "town" ? "md:top-[70px] md:left-[10px]" : "md:top-[14px] md:right-[84px]"}`}
+            className={`w-full md:absolute md:w-80 ${sheet} ${panel !== "view" ? "md:top-[70px] md:left-[10px]" : "md:top-[14px] md:right-[84px]"}`}
           >
             <Side engine={engine} />
           </GlassPanel>
@@ -117,7 +121,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
         ) : null}
         {Panel && (
           <div
-            className={`${Side || selection ? "hidden md:flex" : "flex"} min-h-0 flex-col ${panel === "town" ? "md:hidden" : ""}`}
+            className={`${Side || selection ? "hidden md:flex" : "flex"} min-h-0 flex-col ${panel === "town" || panel === "weather" ? "md:hidden" : ""}`}
           >
             {open ? (
               <GlassPanel

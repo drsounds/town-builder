@@ -5,7 +5,8 @@ import type { Engine } from "@/core/engine/Engine";
 import { isTouch } from "@/core/play/Input";
 import { playHud } from "@/core/play/PlayMode";
 import { ui, useStore, type PlayMode } from "@/core/store";
-import { HudIconButton } from "./HudControls";
+import { ClockPill } from "./ClockPill";
+import { GlassPanel, HudIconButton } from "./HudControls";
 import { HoldButton, Joystick } from "./Joystick";
 
 const KEYS = {
@@ -20,6 +21,8 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
   const mode = useStore(ui, (u) => u.mode) as Exclude<PlayMode, "build">;
   const hud = useStore(playHud);
   const [touch] = useState(isTouch);
+  const side = useStore(ui, (u) => u.panel === "weather") ? registry.get("weather") : undefined;
+  const Side = side?.Panel;
   return (
     <div
       className="pointer-events-none absolute inset-0 flex flex-col justify-between"
@@ -29,13 +32,16 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
       }}
     >
       <div className="flex items-start justify-between">
-        <button
-          type="button"
-          onClick={() => ui.patch({ mode: "build" })}
-          className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto flex h-11 items-center gap-2 rounded-full border px-4 text-[17px] backdrop-blur-md"
-        >
-          <ArrowLeft className="h-5 w-5" /> Build
-        </button>
+        <div className="flex flex-wrap items-start gap-2">
+          <button
+            type="button"
+            onClick={() => ui.patch({ mode: "build" })}
+            className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto flex h-11 items-center gap-2 rounded-full border px-4 text-[17px] backdrop-blur-md"
+          >
+            <ArrowLeft className="h-5 w-5" /> Build
+          </button>
+          <ClockPill />
+        </div>
         <div className="flex flex-col gap-2">
           {registry.byKind("mode").map(({ manifest: m, icon }) => (
             <HudIconButton
@@ -49,6 +55,15 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           ))}
         </div>
       </div>
+      {Side && (
+        <GlassPanel
+          title={side!.manifest.name}
+          onClose={() => ui.patch({ panel: null })}
+          className="absolute top-[calc(66px+var(--safe-t))] left-[calc(10px+var(--safe-l))] z-10 max-h-[calc(100dvh-90px)] w-[min(20rem,calc(100vw-96px))]"
+        >
+          <Side engine={engine} />
+        </GlassPanel>
+      )}
       <div className="flex items-end justify-between gap-3">
         {touch ? (
           <Joystick />

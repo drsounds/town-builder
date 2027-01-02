@@ -86,6 +86,10 @@ export type SceneryDef = {
   /** Lines up with the curb and faces the street. */
   curb?: boolean;
   make: (k: Kit) => void;
+  /** What is green on it are leaves, which change colour in autumn. */
+  leaves?: boolean;
+  /** How it looks without its leaves. */
+  bare?: (k: Kit) => void;
 };
 
 export const CAR_COLORS = [
@@ -155,6 +159,25 @@ export const personMeshes = () => {
   };
 };
 
+/** Bare branches up and out from a trunk, each with a twig. */
+const branches = (k: Kit, color: string, from: number, out: number, up: number, n: number) => {
+  for (let i = 0; i < n; i++) {
+    const turn = i * 2.4;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const y = from + (i / n) * up * 0.6;
+    const reach = out * (1 - (i / n) * 0.45);
+    const tip: P3 = [c * reach, y + up * 0.5, s * reach];
+    k.beam(color, [0, y, 0], tip, 0.1);
+    const mid: P3 = [tip[0] * 0.55, y + up * 0.28, tip[2] * 0.55];
+    k.beam(
+      color,
+      mid,
+      [mid[0] - s * reach * 0.4, mid[1] + up * 0.3, mid[2] + c * reach * 0.4],
+      0.06,
+    );
+  }
+};
+
 export const SCENERY: Record<string, SceneryDef> = {
   tree: {
     label: "Tree",
@@ -166,6 +189,9 @@ export const SCENERY: Record<string, SceneryDef> = {
         .cone("#6b4a2f", 0, -0.3, 0, 0.26, 0.18, 2.6)
         .blob("#4f8f3a", 0, 3.9, 0, 1.9, 1.1)
         .blob("#5fa345", 0.7, 4.9, 0.4, 1.1),
+    leaves: true,
+    bare: (k) =>
+      branches(k.cone("#6b4a2f", 0, -0.3, 0, 0.26, 0.16, 2.8), "#6b4a2f", 2.2, 1.5, 3, 7),
   },
   birch: {
     label: "Birch",
@@ -173,6 +199,9 @@ export const SCENERY: Record<string, SceneryDef> = {
     solid: true,
     gap: 7,
     make: (k) => k.cone("#e4e1d8", 0, -0.3, 0, 0.17, 0.1, 4).blob("#8bb54a", 0, 4.6, 0, 1.3, 1.7),
+    leaves: true,
+    bare: (k) =>
+      branches(k.cone("#e4e1d8", 0, -0.3, 0, 0.17, 0.05, 6.2), "#cfc9bd", 2.6, 0.95, 1.5, 9),
   },
   pine: {
     label: "Pine",
@@ -211,6 +240,7 @@ export const SCENERY: Record<string, SceneryDef> = {
     solid: false,
     gap: 2,
     make: (k) => k.blob("#4b8a3c", 0, 0.5, 0, 0.8, 0.9).blob("#5d9c48", 0.6, 0.4, 0.3, 0.55),
+    leaves: true,
   },
   hedge: {
     label: "Hedge",
@@ -218,6 +248,7 @@ export const SCENERY: Record<string, SceneryDef> = {
     solid: true,
     gap: 2,
     make: (k) => k.box("#3f7a36", 0, -0.2, 0, 2.02, 1.4, 0.8),
+    leaves: true,
   },
   flowers: {
     label: "Flower bed",
@@ -464,9 +495,10 @@ export const SCENERY: Record<string, SceneryDef> = {
   },
 };
 
-export const sceneryMesh = (kind: string) => {
+export const sceneryMesh = (kind: string, bare = false) => {
   const k = new Kit();
-  (SCENERY[kind] ?? SCENERY.rock).make(k);
+  const def = SCENERY[kind] ?? SCENERY.rock;
+  ((bare && def.bare) || def.make)(k);
   return k.m;
 };
 

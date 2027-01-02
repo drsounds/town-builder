@@ -38,6 +38,8 @@ export class TownStore extends Store<TownDoc> {
   private past: TownDoc[] = [];
   private future: TownDoc[] = [];
   private stroke: TownDoc | null = null;
+  /** Towns as they were when another one was opened. */
+  private readonly left = new WeakSet<TownDoc>();
 
   constructor() {
     super(emptyTown());
@@ -67,13 +69,14 @@ export class TownStore extends Store<TownDoc> {
   cancelStroke = () => {
     const from = this.stroke;
     this.stroke = null;
-    if (from) this.set(from);
+    if (from) this.set(this.keep(from));
   };
 
   /** Opens another town. Undo brings the old one back. */
   open = (doc: TownDoc) => {
     this.stroke = null;
     this.remember(this.get());
+    this.left.add(this.get());
     this.set(doc);
   };
   /** First load: nothing to go back to. */
@@ -94,14 +97,26 @@ export class TownStore extends Store<TownDoc> {
     const doc = this.past.pop();
     if (!doc) return;
     this.future.push(this.get());
-    this.set(doc);
+    this.step(doc);
   };
   redo = () => {
     const doc = this.future.pop();
     if (!doc) return;
     this.past.push(this.get());
-    this.set(doc);
+    this.step(doc);
   };
+
+  /** Undo and redo: the time and the weather stay, unless it goes to another town. */
+  private step(doc: TownDoc) {
+    if (this.left.has(doc)) {
+      this.left.add(this.get());
+      this.set(doc);
+    } else this.set(this.keep(doc));
+  }
+  private keep(doc: TownDoc): TownDoc {
+    const { settings } = this.get();
+    return doc.settings === settings ? doc : { ...doc, settings };
+  }
 
   private remember(doc: TownDoc) {
     this.past.push(doc);
@@ -136,7 +151,7 @@ export type Ui = {
   shift: boolean;
   mode: PlayMode;
   selection: Selection;
-  panel: "town" | "view" | null;
+  panel: "town" | "view" | "weather" | null;
   /** The building that is being modelled inside, and the floor that shows. */
   inside: { id: string; level: number } | null;
   /** Cuts the walls down while modelling inside. */

@@ -1,3 +1,5 @@
+import { DEFAULT_TIME } from "../sky/calendar";
+import type { WeatherChoice } from "../sky/weather";
 // The town document: everything that is saved, loaded, undone and exported.
 // Plain JSON, no three.js. Lengths are meters, angles radians, y is up.
 
@@ -272,8 +274,11 @@ export type NewObject = TownObject extends infer T
 export type Asset = { id: string; name: string };
 
 export type TownSettings = {
-  /** 0..24 */
-  timeOfDay: number;
+  /** Date and time on the town's clock, such as "2027-06-21T14:00:00". See core/sky/calendar.ts. */
+  time: string;
+  /** How much faster than real time the clock runs. 0 stops it. */
+  clockSpeed: number;
+  weather: WeatherChoice;
   traffic: number;
   driveSide: "right" | "left";
 };
@@ -345,7 +350,13 @@ export const emptyTown = (name = "New town"): TownDoc => ({
   land: null,
   objects: [],
   assets: [],
-  settings: { timeOfDay: 14, traffic: 12, driveSide: "right" },
+  settings: {
+    time: DEFAULT_TIME,
+    clockSpeed: 0,
+    weather: "fair",
+    traffic: 12,
+    driveSide: "right",
+  },
 });
 
 /** An empty town that is all water, to draw land in. */

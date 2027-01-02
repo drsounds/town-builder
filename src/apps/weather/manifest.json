@@ -1,0 +1,9 @@
+{
+  "id": "weather",
+  "name": "Time and weather",
+  "version": "1.0.0",
+  "description": "Date, clock, season and weather.",
+  "kind": "panel",
+  "order": 30,
+  "shortcut": "KeyC"
+}
