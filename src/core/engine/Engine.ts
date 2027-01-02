@@ -3,7 +3,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import type { AppRegistry } from "../apps/registry";
 import type { Tool, ToolPointer } from "../apps/types";
 import { isTouch } from "../play/Input";
-import { playHud, PlaySession, type LiftAction } from "../play/PlayMode";
+import { playHud, PlaySession, type KeptPlay, type LiftAction } from "../play/PlayMode";
 import {
   isDrawing,
   leaveInside,
@@ -31,6 +31,18 @@ import { sounds } from "../audio/sounds";
 import { weathering } from "./weathering";
 
 type Finger = { x: number; y: number; id: number };
+
+/** Where the build camera is, to come back to it another day. */
+export type KeptCamera = {
+  x: number;
+  y: number;
+  z: number;
+  distance: number;
+  azimuth: number;
+  tilt: number;
+  /** How the town was seen before a building was opened. */
+  outside: { d: number; tilt: number };
+};
 
 /** Owns the canvas: draws the town, routes pointers to the active tool and runs the test modes. */
 export class Engine {
@@ -337,14 +349,48 @@ export class Engine {
         inside && (mode === "walk" || mode === "fps")
           ? this.view.startInside(inside.id, inside.level, this.rig.target)
           : null;
-      this.play = new PlaySession(this.scene, this.camera, this.view, mode, this.rig.target, start);
+      this.play = new PlaySession(
+        this.scene,
+        this.camera,
+        this.view,
+        mode,
+        this.rig.target,
+        start,
+        this.resumed,
+      );
     }
     void was;
     this.camera.updateProjectionMatrix();
     // A car that was entered in first person keeps the mouse.
-    if (mode === "fps") this.lockMouse();
+    // Browsers only hide it after a click, so a walk that goes on waits for one.
+    if (mode === "fps" && this.resumed) this.freeMouse();
+    else if (mode === "fps") this.lockMouse();
     else if (mode !== "drive" || was !== "fps") this.freeMouse();
   }
+
+  /** Where the camera is, and the player if the town is being tried out. */
+  get whereabouts(): { camera: KeptCamera; play: KeptPlay | null } {
+    const { target, distance, azimuth, tilt } = this.rig;
+    const { x, y, z } = target;
+    return {
+      camera: { x, y, z, distance, azimuth, tilt, outside: this.outside },
+      play: this.play?.whereabouts ?? null,
+    };
+  }
+  /** Puts the build camera back. */
+  returnTo({ x, y, z, distance, azimuth, tilt, outside }: KeptCamera) {
+    this.rig.target.set(x, y, z);
+    Object.assign(this.rig, { distance, azimuth, tilt });
+    this.outside = { d: outside.d, tilt: outside.tilt };
+    this.rig.jump();
+  }
+  /** Goes on with a walk, drive or flight where it was left. */
+  resume(play: KeptPlay) {
+    this.resumed = play;
+    ui.patch({ mode: play.mode });
+    this.resumed = null;
+  }
+  private resumed: KeptPlay | null = null;
 
   useCar = () => this.play?.useCar();
   ride = (stop: number) => this.play?.ride(stop);

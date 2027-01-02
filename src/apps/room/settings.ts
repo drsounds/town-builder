@@ -1,7 +1,7 @@
 import type { Finish } from "@/core/doc/types";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const roomSettings = new Store<Finish & { shape: "room" | "wall" }>({
+export const roomSettings = kept<Finish & { shape: "room" | "wall" }>("room", {
   shape: "room",
   floor: "parquet",
   floorColor: "#b98a5a",

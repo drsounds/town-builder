@@ -1,8 +1,11 @@
 import type { BridgeStyle, RoadType } from "@/core/doc/types";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const bridgeSettings = new Store<{ type: RoadType; style: BridgeStyle; clearance: number }>({
-  type: "street",
-  style: "arch",
-  clearance: 4,
-});
+export const bridgeSettings = kept<{ type: RoadType; style: BridgeStyle; clearance: number }>(
+  "bridge",
+  {
+    type: "street",
+    style: "arch",
+    clearance: 4,
+  },
+);

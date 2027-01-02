@@ -6,6 +6,7 @@ import { Engine } from "@/core/engine/Engine";
 import { sampleTown } from "@/core/doc/sample";
 import { toast, town, ui, useStore, type PlayMode, type Ui } from "@/core/store";
 import { loadAssets } from "@/lib/assets";
+import { keepSettings, loadSession, resumePlay, resumeWork, startKeeping } from "@/lib/session";
 import { cleanAssets, loadTown, saveState, startAutosave } from "@/lib/storage";
 import { openFile } from "@/lib/townActions";
 
@@ -62,8 +63,12 @@ export const App = () => {
     let live = true;
     let made: Engine | null = null;
     let stopSaving = () => {};
+    let stopKeeping = () => {};
+    const stopSettings = keepSettings();
     (async () => {
+      let failed = false;
       const saved = await loadTown().catch(() => {
+        failed = true;
         saveState.set("off");
         return null;
       });
@@ -80,9 +85,16 @@ export const App = () => {
       // A handle for browser tests and the console, in development only.
       if (import.meta.env.DEV) Object.assign(window, { engine: made, town, ui });
       made.frameTown();
+      // Where you were only makes sense in the same town.
+      const last = saved && loadSession(registry);
+      if (last) resumeWork(made, last);
       setEngine(made);
-      stopSaving = startAutosave();
+      stopSaving = startAutosave(!failed);
       const missing = await loadAssets(made.view, town.get());
+      if (!live) return;
+      // After the models, since you may stand on one.
+      if (last) resumePlay(made, last);
+      stopKeeping = startKeeping(made);
       if (missing.length) toast(`Missing models: ${missing.join(", ")}`);
       cleanAssets(town.get().assets.map((a) => a.id)).catch(() => {});
     })();
@@ -90,6 +102,8 @@ export const App = () => {
     return () => {
       live = false;
       window.removeEventListener("keydown", onShortcut);
+      stopKeeping();
+      stopSettings();
       stopSaving();
       made?.dispose();
     };

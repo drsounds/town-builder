@@ -1,5 +1,5 @@
 import type { Poster, PosterDesign } from "@/core/doc/types";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
 export type PosterLook = Pick<Poster, "design" | "text" | "color" | "ink" | "w" | "h" | "image">;
 export const DESIGNS: Record<PosterDesign, { label: string; look: Omit<PosterLook, "design"> }> = {
@@ -31,7 +31,7 @@ export const DESIGNS: Record<PosterDesign, { label: string; look: Omit<PosterLoo
   },
 };
 
-export const posterSettings = new Store<PosterLook & { outside: boolean }>({
+export const posterSettings = kept<PosterLook & { outside: boolean }>("poster", {
   design: "text",
   ...DESIGNS.text.look,
   outside: false,

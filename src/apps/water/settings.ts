@@ -1,5 +1,5 @@
 import type { StrokeShape } from "@/core/engine/StrokeTool";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
 export type WaterShape = "river" | "river-curve" | "river-free" | "pond" | "basin" | "polygon";
 export const STROKES: Record<WaterShape, StrokeShape> = {
@@ -10,7 +10,7 @@ export const STROKES: Record<WaterShape, StrokeShape> = {
   basin: "block",
   polygon: "polygon",
 };
-export const waterSettings = new Store<{ shape: WaterShape; width: number; drop: number }>({
+export const waterSettings = kept<{ shape: WaterShape; width: number; drop: number }>("water", {
   shape: "river-free",
   width: 18,
   drop: 0.8,

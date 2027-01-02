@@ -101,6 +101,7 @@ On a phone: the stick walks, a drag looks around, and there are buttons for Jump
 ## Files
 
 - **Autosave:** the town is kept in the browser's IndexedDB as you work.
+- **Back where you were:** the app opens as you left it: the view, the tool and its options, the open building and panel, the clock, and a walk, drive or flight that was under way. This is kept in the browser too, apart from the town, so a `.json` or `.glb` doesn't carry it. Undo starts afresh.
 - **`.json`:** the whole town, imported models included.
 - **`.glb`:** the 3D model for other programs. It also carries the town itself, so a `.glb` exported here opens again as an editable town.
 

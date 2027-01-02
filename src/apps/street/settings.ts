@@ -1,7 +1,8 @@
 import type { RoadType } from "@/core/doc/types";
 import type { StrokeShape } from "@/core/engine/StrokeTool";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const streetSettings = new Store<{ type: RoadType; shape: Exclude<StrokeShape, "polygon"> }>(
+export const streetSettings = kept<{ type: RoadType; shape: Exclude<StrokeShape, "polygon"> }>(
+  "street",
   { type: "street", shape: "straight" },
 );

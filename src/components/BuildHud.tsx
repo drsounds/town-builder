@@ -1,8 +1,8 @@
 import { ChevronDown, ChevronUp, Redo2, Undo2 } from "lucide-react";
-import { useState } from "react";
 import { registry } from "@/core/apps/catalog";
 import type { Engine } from "@/core/engine/Engine";
 import { town, ui, useStore, type PlayMode } from "@/core/store";
+import { kept } from "@/core/kept";
 import { saveState } from "@/lib/storage";
 import { GlassPanel, HudIconButton } from "./HudControls";
 import { ClockPill } from "./ClockPill";
@@ -10,6 +10,9 @@ import { DrawButton } from "./DrawButton";
 import { InsideBar } from "./InsideBar";
 import { Inspector } from "./Inspector";
 import { ViewGizmo } from "./ViewGizmo";
+
+/** Whether the tool's options show. Small screens start without them. */
+const toolPanel = kept("tool-panel", window.innerHeight > 600 && window.innerWidth > 700);
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", off: "Not saved" };
 
@@ -21,7 +24,8 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
   const { tool, panel, selection, hint, inside } = useStore(ui);
   const doc = useStore(town);
   const saved = useStore(saveState);
-  const [open, setOpen] = useState(() => window.innerHeight > 600 && window.innerWidth > 700);
+  const open = useStore(toolPanel);
+  const setOpen = toolPanel.set;
   const active = registry.get(tool);
   const side = panel ? registry.get(panel) : undefined;
   const TownIcon = registry.get("town")!.icon;
