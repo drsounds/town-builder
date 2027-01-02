@@ -1,10 +1,12 @@
 import type { Tool, ToolPointer } from "@/core/apps/types";
+import { alignBuilding, besideStreet } from "@/core/doc/alignOps";
 import { addObject, footprintWorld } from "@/core/doc/objectOps";
 import { IDENTITY, type Building, type NewObject, type V2 } from "@/core/doc/types";
 import type { Engine } from "@/core/engine/Engine";
 import { yawOf, type Snap } from "@/core/engine/Snapper";
 import { StrokeTool, type StrokePoint } from "@/core/engine/StrokeTool";
 import { buildingMesh, FLOOR_H, rectFootprint } from "@/core/geometry/buildings";
+import { townSidewalks } from "@/core/geometry/sidewalks";
 import type { P3 } from "@/core/geometry/MeshBuilder";
 import { area, centroid, dist, dot, perp, project, union } from "@/core/geometry/poly";
 import { town, ui } from "@/core/store";
@@ -28,7 +30,7 @@ const building = (x: number, z: number, ry: number, footprint: V2[]): NewObject 
 
 /** Corner to corner, lined up with the nearest street. */
 class RectTool implements Tool {
-  private from: (Snap & { dir: V2; toward: V2 }) | null = null;
+  private from: (Snap & { dir: V2; toward: V2; tap: V2 }) | null = null;
   private screen: [number, number] = [0, 0];
   constructor(private readonly engine: Engine) {}
 
@@ -58,6 +60,13 @@ class RectTool implements Tool {
     return best;
   }
 
+  /** Puts the front wall along the sidewalk, and the side wall against a neighbour's. */
+  private align(o: NewObject, reach: number): NewObject {
+    if (!ui.get().snap || o.type !== "building") return o;
+    const doc = town.get();
+    return { ...o, ...alignBuilding(o, townSidewalks(doc), { reach, others: doc.objects }) };
+  }
+
   private shape(s: Snap, moved: boolean): NewObject | null {
     const f = this.from!;
     const d: V2 = [s.x - f.x, s.z - f.z];
@@ -69,6 +78,9 @@ class RectTool implements Tool {
     v = round(v);
     if (!moved) {
       // A tap puts an ordinary house behind the sidewalk.
+      const beside = ui.get().snap && besideStreet(f.tap, townSidewalks(town.get()), 14, 12);
+      if (beside)
+        return this.align(building(beside.x, beside.z, beside.ry, rectFootprint(14, 12)), 1);
       u = 14;
       v = 12 * Math.sign(dot(f.toward, n) || 1);
       const at = (a: number, b: number): V2 => [
@@ -79,12 +91,13 @@ class RectTool implements Tool {
       return building(c[0], c[1], yawOf(f.dir), rectFootprint(u, Math.abs(v)));
     }
     if (Math.abs(u) < 2 || Math.abs(v) < 2) return null;
-    return building(
+    const o = building(
       f.x + (f.dir[0] * u + n[0] * v) / 2,
       f.z + (f.dir[1] * u + n[1] * v) / 2,
       yawOf(f.dir),
       rectFootprint(Math.abs(u), Math.abs(v)),
     );
+    return this.align(o, 2.5);
   }
 
   private preview(o: NewObject | null) {
@@ -120,7 +133,7 @@ class RectTool implements Tool {
   }
   down(p: ToolPointer) {
     const s = this.aim(p);
-    this.from = { ...s, ...this.street(s) };
+    this.from = { ...s, ...this.street(s), tap: [p.point.x, p.point.z] };
     this.screen = p.screen;
     this.engine.overlay.marker({ ...s, y: p.point.y });
   }

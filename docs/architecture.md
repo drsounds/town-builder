@@ -51,6 +51,8 @@ It is pure, so the tests run without a browser.
 
 `buildings.ts` does the same for a building. Its form (`BUILDING_FORMS`) lofts copies of the outline at rising heights, so every form takes any outline. Its style (`BUILDING_STYLES`) picks the facade in `engine/textures.ts`, the trim, and the colours, heights and forms in `PALETTES`. Keys starting with `neon` get an unlit material, also in the `.glb`.
 
+`sidewalkLines` in `sidewalks.ts` gives the straight stretches where land meets a street, joined across T-crossings. `alignOps.ts` puts buildings on them. Anything that places a building goes through there, so that fronts keep the same distance (`STREET_GAP`).
+
 ## Inside a building
 
 A `Building` can hold an `interior`: one level per floor, with walls, openings, stairs, furniture and posters, in the building's own space, so moving or turning the building takes everything along. Without one, the building is a plain shell.

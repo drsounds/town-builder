@@ -4,7 +4,9 @@ import type { Engine } from "@/core/engine/Engine";
 import { removeSelection } from "@/core/engine/remove";
 import { highlight, pickAt } from "@/core/engine/selection";
 import { placeObject } from "@/core/engine/TownView";
+import { townSidewalks } from "@/core/geometry/sidewalks";
 import { town, ui, type Selection } from "@/core/store";
+import { alignBuilding, nextTo } from "@/core/doc/alignOps";
 import { addObject } from "@/core/doc/objectOps";
 import { groundHeight } from "@/apps/street/roadPoint";
 import { gizmoMode } from "./settings";
@@ -155,10 +157,18 @@ export class SelectTool implements Tool {
       curbs: !building,
       grid: building ? grid / 2 : grid / 4,
     });
-    this.engine.overlay.marker({ ...snap, y: p.point.y });
+    const aligned =
+      o.type === "building" && ui.get().snap
+        ? alignBuilding({ ...o, x: at.x, z: at.z }, townSidewalks(town.get()), {
+            reach: 3,
+            others: town.get().objects,
+          })
+        : null;
+    const to = aligned ?? { x: snap.x, z: snap.z };
+    this.engine.overlay.marker({ ...snap, ...to, y: p.point.y });
     town.edit((d) => {
       const k = d.objects.find((q) => q.id === s.id);
-      if (k) Object.assign(k, { x: snap.x, z: snap.z });
+      if (k) Object.assign(k, to);
     });
   }
 
@@ -192,6 +202,8 @@ export const duplicate = (s: Selection) => {
   const o = s?.kind === "object" && town.get().objects.find((k) => k.id === s.id);
   if (!o) return;
   let id = "";
+  const beside = o.type === "building" && nextTo(o, townSidewalks(town.get()), town.get().objects);
+  const to = beside || { x: o.x + 4, z: o.z + 4 };
   town.edit((d) => {
     const { id: _, ...rest } = structuredClone(o);
     void _;
@@ -200,7 +212,7 @@ export const duplicate = (s: Selection) => {
     const taken = new Set(d.objects.map((k) => k.name));
     let name = o.name && `${base}-copy${tail}`;
     for (let i = 2; name && taken.has(name); i++) name = `${base}-copy${i}${tail}`;
-    id = addObject(d, { ...rest, name, x: o.x + 4, z: o.z + 4 });
+    id = addObject(d, { ...rest, name, ...to });
   });
   ui.patch({ selection: { kind: "object", id } });
 };

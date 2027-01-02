@@ -28,6 +28,8 @@ Any building style goes with any shape: straight, stepped, tapered, twisted, sta
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 
+Every building stands the same way at a street: its front wall along the back of the sidewalk, and its side against a neighbour close by. That goes for buildings you tap, draw, drag or copy with snapping on, and for Fill, where **Front yard** moves the whole row back. **Align with sidewalk** lines up the selected building, and **Align all with sidewalks** in the Building tool every building near a street.
+
 ### Inside a building
 
 Select a building and press **Model inside** to work on its floors. It is optional: a building you never open stays as it was. **Town** or Escape takes you back out.

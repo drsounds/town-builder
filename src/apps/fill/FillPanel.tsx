@@ -54,6 +54,16 @@ export const FillPanel = () => {
               onChange={(mix) => fillSettings.patch({ mix })}
             />
           </Row>
+          <Row label="Front yard">
+            <Stepper
+              value={s.yard}
+              min={0}
+              max={12}
+              step={1}
+              unit=" m"
+              onChange={(yard) => fillSettings.patch({ yard })}
+            />
+          </Row>
           <Hint>Tap a block to line its streets with buildings.</Hint>
         </>
       )}
