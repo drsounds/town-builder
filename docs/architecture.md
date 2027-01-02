@@ -67,7 +67,9 @@ Everything is saved by itself, split as in soarfulness. Nothing leaves the brows
 
 It is pure, so the tests run without a browser.
 
-`buildings.ts` does the same for a building. Its form (`BUILDING_FORMS`) lofts copies of the outline at rising heights, so every form takes any outline. Its style (`BUILDING_STYLES`) picks the facade in `engine/textures.ts`, the trim, and the colours, heights and forms in `PALETTES`. Keys starting with `neon` get an unlit material, also in the `.glb`.
+`buildings.ts` does the same for a building. Its form (`BUILDING_FORMS`) lofts copies of the outline at rising heights, so every form takes any outline. Its style (`BUILDING_STYLES`) picks the facade in `engine/textures.ts`, the trim, and the colours, heights and forms in `PALETTES`. Keys starting with `neon` get an unlit material. `band`, `arch` and `tube` draw the neon, and add its shine on the wall under the key `glow`, which the `.glb` leaves out. `Building.neon` adds more or takes all of it away.
+
+In the `.glb`, `lib/glb.ts` gives each neon colour an emissive material whose name ends in `-neon`, the mark that soarfulness looks for (`neonAccent.ts`). `engine/neon.ts` looks for it in imported models. Don't use that ending for anything else; lamp shades have the key `shade`.
 
 `sidewalkLines` in `sidewalks.ts` gives the straight stretches where land meets a street, joined across T-crossings. `alignOps.ts` puts buildings on them. Anything that places a building goes through there, so that fronts keep the same distance (`STREET_GAP`).
 
@@ -112,4 +114,4 @@ The `fps` mode is the same `PlaySession` as Walk with another camera and another
 ## Conventions
 
 - Units are meters, y is up, and the map is the (x, z) plane. An object's +x is its front.
-- Exported names end in `-spawn` for spawn points and `-water` for water.
+- Exported names end in `-spawn` for spawn points `-water` for water and `-neon` for the materials of neon.

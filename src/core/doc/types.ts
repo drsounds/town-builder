@@ -85,6 +85,7 @@ export const BUILDING_STYLES = [
   "retrofuture",
   "cyberpunk",
   "spaceage",
+  "neonoir",
 ] as const;
 export type BuildingStyle = (typeof BUILDING_STYLES)[number];
 /** What rises from the outline: straight walls, or something from the future. */
@@ -97,8 +98,15 @@ export const BUILDING_FORMS = [
   "dome",
   "saucer",
   "rocket",
+  "capsule",
+  "discs",
+  "lookout",
+  "skybridge",
 ] as const;
 export type BuildingForm = (typeof BUILDING_FORMS)[number];
+/** Neon besides what comes with the style and the form, or none at all. */
+export const NEON_LIGHTS = ["usual", "none", "rings", "arches", "full"] as const;
+export type NeonLights = (typeof NEON_LIGHTS)[number];
 export const ROOF_TYPES = ["flat", "gable", "hip", "dome", "spire"] as const;
 export type RoofType = (typeof ROOF_TYPES)[number];
 
@@ -260,6 +268,9 @@ export type Building = ObjectBase & {
   roofColor: string;
   /** Neon and trim; the everyday styles have none. */
   accent: string;
+  /** A second light colour. One that goes with the first if it is missing or empty. */
+  accent2?: string;
+  neon?: NeonLights;
   /** Outline around the object's origin, before rotation. */
   footprint: V2[];
   /** Rooms, stairs and furniture, once someone has modelled the inside. */
@@ -272,7 +283,12 @@ export type Shape = ObjectBase & { type: "shape"; shape: ShapeKind; color: strin
 export type Empty = ObjectBase & { type: "empty" };
 /** Exported as "<name>-spawn". */
 export type Spawn = ObjectBase & { type: "spawn"; spawn: "player" | "car" };
-export type Model = ObjectBase & { type: "model"; asset: string };
+export type Model = ObjectBase & {
+  type: "model";
+  asset: string;
+  /** Colour of its materials whose names end in "-neon". Their own if it isn't set. */
+  neon?: string;
+};
 export type TownObject = Building | Scenery | Shape | Empty | Spawn | Model;
 /** An object without its internal id, as tools hand it to addObject(). */
 export type NewObject = TownObject extends infer T

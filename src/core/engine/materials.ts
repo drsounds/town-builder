@@ -8,7 +8,7 @@ type TownMaterial = THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
 
 /** Keys whose mesh colour comes from the vertices. */
 const TINTED =
-  /^(facade-|shopfront|roof|plinth|plaster|kit|scenery|leaves|neon|floor-|paper-|door|glass|art:)/;
+  /^(facade-|shopfront|roof|plinth|plaster|kit|scenery|leaves|neon|shade|glow|floor-|paper-|door|glass|art:)/;
 const GROUND = new Set([
   "grass",
   "land",
@@ -30,7 +30,7 @@ const materialName = (key: string) => {
 };
 
 /**
- * One Lambert material per key, except that neon shines without light. The water material is called "town-water",
+ * One Lambert material per key, except that neon and lamp shades shine without light. The water material is called "town-water",
  * so that the exported .glb marks water by its "-water" suffix.
  */
 export class Materials {
@@ -43,7 +43,12 @@ export class Materials {
   get(key: string): TownMaterial {
     const old = this.all.get(key);
     if (old) return old;
-    if (key.startsWith("neon")) {
+    if (key === "glow") {
+      const glow = this.shine();
+      this.all.set(key, glow);
+      return glow;
+    }
+    if (key.startsWith("neon") || key === "shade") {
       const neon = new THREE.MeshBasicMaterial({ map: makeTexture(key), vertexColors: true });
       neon.name = materialName(key);
       this.all.set(key, neon);
@@ -90,8 +95,34 @@ export class Materials {
     return m;
   }
 
+  /** The light that neon throws on the wall around it. Adds to what is there, also in fog. */
+  private shine() {
+    const m = new THREE.MeshBasicMaterial({
+      name: "glow",
+      map: makeTexture("glow"),
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <fog_fragment>",
+        THREE.ShaderChunk.fog_fragment.replace("fogColor", "vec3(0.0)"),
+      );
+    };
+    this.dim(m);
+    return m;
+  }
+  private dim(m: TownMaterial) {
+    m.opacity = this.night * 0.75;
+    m.visible = m.opacity > 0.02;
+  }
+
   setNight(night: number) {
     this.night = night;
+    const glow = this.all.get("glow");
+    if (glow) this.dim(glow);
     for (const m of this.all.values())
       if ("emissiveMap" in m && m.emissiveMap) m.emissiveIntensity = night;
   }

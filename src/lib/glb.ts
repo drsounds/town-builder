@@ -3,13 +3,34 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import type { TownFile } from "@/core/doc/townFile";
 import { nodeName, placeObject, type TownView } from "@/core/engine/TownView";
 import { toGeometry } from "@/core/engine/materials";
-import { MeshBuilder } from "@/core/geometry/MeshBuilder";
+import { MeshBuilder, type MeshPart, type P3 } from "@/core/geometry/MeshBuilder";
 import { triangulate } from "@/core/geometry/ground";
+
+/** Neon triangles by their colour, each to become a material of its own. */
+const byColor = (part: MeshPart) => {
+  const out = new Map<string, { rgb: P3; part: MeshPart }>();
+  for (let i = 0; i < part.positions.length / 9; i++) {
+    const rgb = part.colors.slice(i * 9, i * 9 + 3) as P3;
+    const key = rgb
+      .map((v) =>
+        Math.round(Math.min(1, v) ** (1 / 2.2) * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+    let to = out.get(key);
+    if (!to) out.set(key, (to = { rgb, part: { positions: [], uvs: [], colors: [] } }));
+    to.part.positions.push(...part.positions.slice(i * 9, i * 9 + 9));
+    to.part.uvs.push(...part.uvs.slice(i * 6, i * 6 + 6));
+  }
+  return out;
+};
 
 /**
  * The town as a .glb. Node names are the objects' custom ids, their properties
  * are glTF extras, spawn points end in "-spawn" and water nodes and materials
- * in "-water". The town itself rides along in the scene's extras, so the same
+ * in "-water". Neon materials end in "-neon", one for each colour, so that
+ * drsounds/soarfulness knows them. The town itself rides along in the scene's extras, so the same
  * file opens again for editing, also when its water surface was left out.
  */
 export const exportGlb = async (
@@ -26,7 +47,7 @@ export const exportGlb = async (
     if (m) return m;
     const src = view.materials.get(key);
     if (src instanceof THREE.MeshBasicMaterial) {
-      // Neon: exported as an unlit material.
+      // Lamp shades: exported as an unlit material.
       materials.set(key, src);
       return src;
     }
@@ -56,9 +77,37 @@ export const exportGlb = async (
     scene.add(g);
     return g;
   };
+  /** Shines by its emission, which soarfulness can recolour. */
+  const neon = (key: string, hex: string, rgb: P3) => {
+    const id = `${key} ${hex}`;
+    const old = materials.get(id);
+    if (old) return old;
+    const { map } = view.materials.get(key);
+    const m = new THREE.MeshStandardMaterial({
+      name: key.startsWith("neon:")
+        ? "poster-neon"
+        : `${key === "neon-sign" ? "sign-" : ""}${hex}-neon`,
+      map,
+      emissiveMap: map,
+      metalness: 0,
+      roughness: 1,
+    });
+    m.color.setRGB(...rgb);
+    m.emissive.setRGB(...rgb);
+    materials.set(id, m);
+    return m;
+  };
   const meshes = (b: MeshBuilder, prefix: string, parent: THREE.Object3D) => {
     for (const [key, part] of b.parts) {
-      if (key === "pool-water" && !withWater) continue;
+      if (key === "glow" || (key === "pool-water" && !withWater)) continue;
+      if (key.startsWith("neon")) {
+        for (const [hex, { rgb, part: some }] of byColor(part)) {
+          const mesh = new THREE.Mesh(toGeometry(some), neon(key, hex, rgb));
+          mesh.name = mesh.material.name;
+          parent.add(mesh);
+        }
+        continue;
+      }
       const mesh = new THREE.Mesh(toGeometry(part), material(key));
       mesh.name = prefix ? `${prefix}-${key}` : mesh.material.name;
       parent.add(mesh);

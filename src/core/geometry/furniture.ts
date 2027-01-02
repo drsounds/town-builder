@@ -40,9 +40,9 @@ const shade = (k: Kit, draw: (s: Kit) => unknown) => {
   const s = new Kit();
   draw(s);
   const part = s.m.parts.get("kit")!;
-  const to = k.m.parts.get("neon");
+  const to = k.m.parts.get("shade");
   if (to) for (const f of ["positions", "uvs", "colors"] as const) to[f].push(...part[f]);
-  else k.m.parts.set("neon", part);
+  else k.m.parts.set("shade", part);
 };
 
 const WOOD = "#9a6a3c";
@@ -778,7 +778,7 @@ export const FURNITURE: Record<string, FurnitureDef> = {
 };
 
 const cache = new Map<string, MeshBuilder>();
-/** Keys: "kit", and "neon" for lamp shades. */
+/** Keys: "kit", and "shade" for lamp shades. */
 export const furnitureMesh = (kind: string, color: string): MeshBuilder => {
   const key = `${kind} ${color}`;
   let m = cache.get(key);

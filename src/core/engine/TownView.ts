@@ -29,6 +29,7 @@ import { SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
 import { floorLight, lightAt, storeyAt } from "../geometry/light";
 import { indoorPlaces, lightFloors } from "./indoors";
 import { Materials, toGeometry } from "./materials";
+import { isNeon, lightNeon, tintNeon } from "./neon";
 import { swimmingIn } from "./swimming";
 
 export const placeObject = (node: THREE.Object3D, o: TownObject, ground: number) => {
@@ -133,6 +134,7 @@ export class TownView {
 
   /** The node graph of an imported .glb, once it is loaded. */
   setModel(asset: string, scene: THREE.Object3D) {
+    lightNeon(asset, scene);
     this.models.set(asset, scene);
     if (this.doc) this.update(this.doc, true);
   }
@@ -239,7 +241,7 @@ export class TownView {
         const g = toGeometry(part);
         g.setAttribute("indoors", new THREE.BufferAttribute(indoorPlaces(b, part.positions), 3));
         const mesh = new THREE.Mesh(g, this.materials.get(key));
-        mesh.castShadow = key !== "glass" && key !== "pool-water";
+        mesh.castShadow = key !== "glass" && key !== "pool-water" && key !== "glow";
         mesh.receiveShadow = true;
         Object.assign(mesh.userData, data);
         this.inside.add(mesh);
@@ -445,7 +447,8 @@ export class TownView {
       const mesh = new THREE.Mesh(g, this.materials.get(key));
       mesh.name = key;
       mesh.userData.owners = m.owners;
-      mesh.castShadow = key !== "glass" && key !== "pool-water";
+      mesh.castShadow = key !== "glass" && key !== "pool-water" && key !== "glow";
+      if (key === "glow") mesh.raycast = () => {};
       mesh.receiveShadow = true;
       this.buildings.add(mesh);
     }
@@ -475,8 +478,11 @@ export class TownView {
     const group = new THREE.Group();
     if (o.type === "model") {
       const src = this.models.get(o.asset);
-      if (src) group.add(src.clone(true));
-      else if (helpers) group.add(marker("#b0b0b0", "box"));
+      if (src) {
+        const copy = src.clone(true);
+        if (o.neon) tintNeon(copy, o.neon);
+        group.add(copy);
+      } else if (helpers) group.add(marker("#b0b0b0", "box"));
     } else if (helpers && this.showHelpers)
       group.add(
         marker(o.type === "spawn" ? "#36c46a" : "#ffb02e", o.type === "spawn" ? "arrow" : "axes"),
@@ -485,13 +491,15 @@ export class TownView {
   }
 
   private shape(o: Shape) {
+    const neon = isNeon(o.name) ? "-neon" : "";
     const mesh = new THREE.Mesh(
       toGeometry(shapeMesh(o.shape).parts.get("shape")!),
       new THREE.MeshLambertMaterial({
         color: o.color,
-        name: o.name.endsWith("-water") ? "shape-water" : `shape-${o.color.slice(1)}`,
+        name: o.name.endsWith("-water") ? "shape-water" : `shape-${o.color.slice(1)}${neon}`,
       }),
     );
+    if (neon) mesh.material.emissive.set(o.color);
     if (o.name.endsWith("-water"))
       Object.assign(mesh.material, { transparent: true, opacity: 0.8 });
     mesh.castShadow = mesh.receiveShadow = true;
@@ -521,7 +529,7 @@ export class TownView {
     return [
       ...this.land.children.filter((m) => m.name !== "town-water" && m.name !== "town-lamp"),
       // Doors stand ajar, and you walk through them.
-      ...this.buildings.children.filter((m) => m.name !== "door" && m.name !== "pool-water"),
+      ...this.buildings.children.filter((m) => !["door", "pool-water", "glow"].includes(m.name)),
       ...this.scenery.children.filter((m) => SCENERY[m.userData.kind]?.solid),
       ...this.singles.children,
     ];

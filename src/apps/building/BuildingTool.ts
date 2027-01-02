@@ -13,9 +13,9 @@ import { town, ui } from "@/core/store";
 import { buildingSettings, nextLook } from "./settings";
 
 const look = () => {
-  const { style, form, floors, basements, roof, shop, color, roofColor, accent } =
+  const { style, form, floors, basements, roof, shop, color, roofColor, accent, accent2, neon } =
     buildingSettings.get();
-  return { style, form, floors, basements, roof, shop, color, roofColor, accent };
+  return { style, form, floors, basements, roof, shop, color, roofColor, accent, accent2, neon };
 };
 const building = (x: number, z: number, ry: number, footprint: V2[]): NewObject => ({
   ...IDENTITY,
@@ -118,7 +118,7 @@ class RectTool implements Tool {
     const tris: P3[] = [];
     const [c, s] = [Math.cos(o.ry), Math.sin(o.ry)];
     for (const [key, { positions: p }] of buildingMesh({ ...o, id: "" } as Building).parts) {
-      if (key === "plinth") continue;
+      if (key === "plinth" || key === "glow") continue;
       for (let i = 0; i < p.length; i += 3)
         tris.push([o.x + p[i] * c + p[i + 2] * s, y + p[i + 1], o.z - p[i] * s + p[i + 2] * c]);
     }

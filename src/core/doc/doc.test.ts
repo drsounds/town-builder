@@ -70,6 +70,26 @@ test("buildings saved before there were forms open as straight ones", () => {
   });
   expect(doc.objects[0]).toMatchObject({ style: "glass", form: "block", accent: "#35e0ff" });
   expect(doc.objects[1]).toMatchObject({ style: "spaceage", form: "saucer" });
+  expect(doc.objects[0]).not.toHaveProperty("neon");
+});
+
+test("the neon of buildings and models is read back, and nonsense isn't", () => {
+  const b = { type: "building", footprint: rectFootprint(9, 9) };
+  const m = { type: "model", asset: "a" };
+  const { doc } = readTown({
+    format: "town-builder",
+    version: 1,
+    objects: [
+      { ...b, id: "1", neon: "arches", accent2: "#123456" },
+      { ...b, id: "2", neon: "disco", accent2: "url(x)" },
+      { ...m, id: "3", neon: "#00ff00" },
+      { ...m, id: "4" },
+    ],
+  });
+  expect(doc.objects[0]).toMatchObject({ neon: "arches", accent2: "#123456" });
+  expect(doc.objects[1]).toMatchObject({ neon: "usual", accent2: "#ff2fa0" });
+  expect(doc.objects[2]).toMatchObject({ neon: "#00ff00" });
+  expect(doc.objects[3]).not.toHaveProperty("neon");
 });
 
 test("raising the ground takes the streets along", () => {
