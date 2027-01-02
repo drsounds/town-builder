@@ -29,20 +29,20 @@ const cross = (a: P3, b: P3): P3 => [
 ];
 
 /** A flat piece with straight edges, lying down, from corners in order. */
-const plate = (corners: V2[], hex: string) => {
+const plate = (corners: V2[], hex: string, key: string) => {
   const m = new MeshBuilder();
-  const [face, edge] = [rgb(hex), rgb("#8d9296")];
+  const [face, edge] = [rgb(hex), rgb(key === "glass" ? hex : "#8d9296")];
   const o: V2 = [0, 0];
   const h = THICK / 2;
   corners.forEach(([x, z], i) => {
     const [u, w] = corners[(i + 1) % corners.length];
     const out: P3 = [x + u, 0, z + w];
-    m.facing("kit", out, [x, -h, z], [u, -h, w], [u, h, w], o, o, o, edge);
-    m.facing("kit", out, [x, -h, z], [u, h, w], [x, h, z], o, o, o, edge);
+    m.facing(key, out, [x, -h, z], [u, -h, w], [u, h, w], o, o, o, edge);
+    m.facing(key, out, [x, -h, z], [u, h, w], [x, h, z], o, o, o, edge);
     if (i < 1 || i > corners.length - 2) return;
     const [a, b, c] = [corners[0], corners[i], corners[i + 1]];
     for (const y of [-h, h])
-      m.facing("kit", [0, y, 0], [a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], o, o, o, face);
+      m.facing(key, [0, y, 0], [a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], o, o, o, face);
   });
   return m;
 };
@@ -61,6 +61,7 @@ export const cabShards = (color: string): Shard[] => {
     [w, h]: V2,
     [cols, rows]: V2,
     wall = false,
+    key = "kit",
   ) => {
     const normal = cross(up, along);
     const nodes = Array.from({ length: cols + 1 }, (_, i) =>
@@ -83,6 +84,7 @@ export const cabShards = (color: string): Shard[] => {
             mesh: plate(
               ring.map((p): V2 => [p[0] - u, -(p[1] - v)]),
               hex,
+              key,
             ),
             home: [0, 1, 2].map((k) => mid[k] + along[k] * u + up[k] * v) as P3,
             along,
@@ -98,15 +100,29 @@ export const cabShards = (color: string): Shard[] => {
     tear(color, [0, 1.12, z * (s / 2 - 0.02)], [1, 0, 0], up, [s, 2.25], [2, 3], true);
   tear("#dfe3e4", [0, 2.28, 0], [1, 0, 0], [0, 0, -1], [s, s], [2, 2]);
   tear("#4a4f54", [0, -0.03, 0], [1, 0, 0], [0, 0, -1], [s, s], [2, 2]);
+  // The doors: panes, which break smaller than steel.
+  const front = LIFT_CAB / 2;
   for (const z of [-1, 1])
-    tear("#b4babd", [LIFT_CAB / 2, 1.06, z * 0.26], [0, 0, 1], up, [0.5, 2.1], [1, 2]);
+    tear("#cfe6ee", [front, 1.1, z * 0.26], [0, 0, 1], up, [0.42, 1.9], [2, 5], false, "glass");
 
   // What was fixed to them: the lamp, the rails, the buttons, and the cable.
-  const loose = (home: P3, make: (k: Kit) => void) => {
+  const loose = (
+    home: P3,
+    make: (k: Kit) => void,
+    along: P3 = [1, 0, 0],
+    normal: P3 = [0, 1, 0],
+  ) => {
     const k = new Kit();
     make(k);
-    out.push({ mesh: k.m, home, along: [1, 0, 0], normal: [0, 1, 0], stands: false });
+    out.push({ mesh: k.m, home, along, normal, stands: false });
   };
+  for (const z of [-0.5, -0.03, 0.03, 0.5])
+    loose(
+      [front, 1.06, z],
+      (k) => k.beam("#b4babd", [-1.04, 0, 0], [1.04, 0, 0], 0.05),
+      [0, 1, 0],
+      [1, 0, 0],
+    );
   for (const x of [-0.2, 0.2])
     loose([x, 2.22, 0], (k) => k.box("#fff6d8", 0, -0.015, 0, 0.38, 0.03, 0.8));
   for (const z of [-1, 1])

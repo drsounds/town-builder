@@ -61,6 +61,10 @@ export class World {
     return this.lifts.find((l) => l.holds(walker));
   }
 
+  /** The elevator at whose door someone stands, outside it. */
+  liftAtDoor(walker: THREE.Vector3) {
+    return this.lifts.find((l) => l.spec.stops.length > 1 && l.doorWith(walker) !== null);
+  }
   /** An elevator out of order, for someone in it or at one of its doors. */
   brokenLiftBy(walker: THREE.Vector3) {
     return this.lifts.find(
