@@ -30,6 +30,8 @@ A `TownDoc` (`core/doc/types.ts`) is plain JSON. Tools never touch the scene. Th
 
 Streets are a graph of nodes and edges. A node has the height of its asphalt (`y`) and of the ground below (`g`). Whether an edge is on the ground, a skyroad, a cutting or a tunnel follows from the difference, and is never stored. Streets that cross at the same height share a node (`core/doc/roadOps.ts`).
 
+`land` is null for a town on dry land. In a water town it holds the land as polygons, and everything around them, out to the edge of the map, is one body of water. The ground's heights run on under the water, so streets drawn across it become bridges.
+
 ## From data to triangles
 
 `buildTown(doc)` in `core/geometry`:

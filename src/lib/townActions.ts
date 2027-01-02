@@ -1,7 +1,7 @@
 import { addObject, freeName } from "@/core/doc/objectOps";
 import { sampleTown } from "@/core/doc/sample";
 import { fromBase64, readTown, toBase64, townInGlb, type TownFile } from "@/core/doc/townFile";
-import { emptyTown, IDENTITY } from "@/core/doc/types";
+import { emptyTown, IDENTITY, waterTown } from "@/core/doc/types";
 import type { Engine } from "@/core/engine/Engine";
 import { toast, town, ui } from "@/core/store";
 import { addAsset, assetBytes, loadAssets } from "./assets";
@@ -29,6 +29,13 @@ export const newTown = (engine: Engine) => {
   toast("New town. Undo brings the old one back.");
 };
 
+export const newWaterTown = (engine: Engine) => {
+  town.open(waterTown());
+  ui.patch({ selection: null, panel: null, level: 0, tool: "land" });
+  engine.frameTown();
+  toast("All water. Draw some land to build on. Undo brings the old town back.");
+};
+
 export const openSample = (engine: Engine) => {
   town.open(sampleTown());
   ui.patch({ selection: null, panel: null });
@@ -51,14 +58,15 @@ export const saveJson = async () => {
 
 export const saveGlb = async (engine: Engine) => {
   try {
+    const { exportWater } = ui.get();
     toast("Exporting…");
     const { exportGlb } = await import("./glb");
     const done = await saveFile(
       `${fileName(town.get().name)}.glb`,
-      await exportGlb(engine.view, wholeFile()),
+      await exportGlb(engine.view, wholeFile(), exportWater),
       "model/gltf-binary",
     );
-    if (done) toast("Town exported as .glb");
+    if (done) toast(exportWater ? "Town exported as .glb" : "Town exported as .glb, without water");
   } catch (e) {
     say(e);
   }

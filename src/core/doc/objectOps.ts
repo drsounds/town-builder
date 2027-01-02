@@ -8,6 +8,7 @@ import {
   perp,
   project,
   sub,
+  subtract,
   type Ring,
 } from "../geometry/poly";
 import { edgeLevel, nodePos } from "../geometry/network";
@@ -191,6 +192,7 @@ export const autoBuild = (
     !doc.walks.some((w) =>
       w.points.some((p, i) => i > 0 && crosses(r, w.points[i - 1], p, toWalk + w.width / 2)),
     ) &&
+    (!doc.land || !subtract([[r]], doc.land).length) &&
     !doc.waters.some((w) =>
       w.kind === "area"
         ? intersect([[r]], [[w.points]]).length > 0

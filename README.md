@@ -11,6 +11,7 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 | Select   | Pick, move, turn, scale and edit anything                                                                     |
 | Street   | Streets, avenues, alleys, roads and highways with raised sidewalks, on the ground, as skyroads or underground |
 | Bridge   | Bridges that climb over water and streets                                                                     |
+| Land     | In a town that starts as open water: draws the land, or turns it back into water                              |
 | Water    | Rivers, ponds and basins. Streets and paths across them become bridges                                        |
 | Path     | Footpaths over grass                                                                                          |
 | Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings               |
@@ -19,6 +20,8 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 | Elevate  | Raises, lowers, levels and smooths the ground with the streets and buildings on it                            |
 | Objects  | Empty nodes with an id and custom properties, spawn points, basic shapes and imported `.glb` models           |
 | Erase    | Removes what it touches                                                                                       |
+
+**New town** starts on grass. **New water town** starts as open water, and you draw the land in it first.
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 
@@ -36,6 +39,8 @@ Names in the exported `.glb`:
 | -------- | --------------------------------------------------------------- |
 | `-spawn` | Spawn points, such as `player-spawn` and `car-spawn`            |
 | `-water` | Water meshes (`town-1-water`) and their material (`town-water`) |
+
+Turn off “Water surface in .glb” in the town menu to export without the water meshes. The bed and the banks stay.
 
 Custom properties on nodes are exported as glTF `extras`.
 

@@ -1,14 +1,15 @@
-import { Box, Download, FilePlus2, FolderOpen, Import, Map as MapIcon } from "lucide-react";
-import { Button, Hint, Row, TextField } from "@/components/controls";
+import { Box, Download, FilePlus2, FolderOpen, Import, Map as MapIcon, Waves } from "lucide-react";
+import { Button, Hint, Row, TextField, Toggle } from "@/components/controls";
 import type { Engine } from "@/core/engine/Engine";
-import { town, useStore } from "@/core/store";
+import { town, ui, useStore } from "@/core/store";
 import { pickFile } from "@/lib/files";
 import { saveState } from "@/lib/storage";
-import { newTown, openFile, openSample, saveGlb, saveJson } from "@/lib/townActions";
+import { newTown, newWaterTown, openFile, openSample, saveGlb, saveJson } from "@/lib/townActions";
 
 export const TownPanel = ({ engine }: { engine: Engine }) => {
   const doc = useStore(town);
   const saved = useStore(saveState);
+  const exportWater = useStore(ui, (u) => u.exportWater);
   const open = async (as: "town" | "model") => {
     const f = await pickFile(as === "town" ? ".json,.glb,.zip" : ".glb,.zip");
     if (f) await openFile(engine, f, as);
@@ -28,6 +29,9 @@ export const TownPanel = ({ engine }: { engine: Engine }) => {
         <Button icon={FilePlus2} onClick={() => newTown(engine)}>
           New town
         </Button>
+        <Button icon={Waves} onClick={() => newWaterTown(engine)}>
+          New water town
+        </Button>
         <Button icon={MapIcon} onClick={() => openSample(engine)}>
           Sample town
         </Button>
@@ -44,6 +48,11 @@ export const TownPanel = ({ engine }: { engine: Engine }) => {
           Export .glb
         </Button>
       </div>
+      <Toggle
+        label="Water surface in .glb"
+        value={exportWater}
+        onChange={(v) => ui.patch({ exportWater: v })}
+      />
       <Hint>
         {saved === "off"
           ? "This browser doesn't let the town be saved automatically. Save it as a file before you leave."

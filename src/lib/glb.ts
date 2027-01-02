@@ -10,9 +10,13 @@ import { triangulate } from "@/core/geometry/ground";
  * The town as a .glb. Node names are the objects' custom ids, their properties
  * are glTF extras, spawn points end in "-spawn" and water nodes and materials
  * in "-water". The town itself rides along in the scene's extras, so the same
- * file opens again for editing.
+ * file opens again for editing, also when its water surface was left out.
  */
-export const exportGlb = async (view: TownView, file: TownFile): Promise<Uint8Array> => {
+export const exportGlb = async (
+  view: TownView,
+  file: TownFile,
+  withWater = true,
+): Promise<Uint8Array> => {
   const scene = new THREE.Scene();
   scene.name = file.name;
   scene.userData.townBuilder = JSON.stringify(file);
@@ -54,8 +58,9 @@ export const exportGlb = async (view: TownView, file: TownFile): Promise<Uint8Ar
     mesh.name = `town-${key}`;
     land.add(mesh);
   }
-  const water = group("waters");
+  const water = withWater ? group("waters") : null;
   view.town.waters.forEach((w, i) => {
+    if (!water) return;
     const b = new MeshBuilder();
     for (const poly of w.poly)
       for (const t of triangulate(poly, () => w.y))

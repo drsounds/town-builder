@@ -95,7 +95,7 @@ export class TownView {
     this.doc = doc;
     const land =
       !old ||
-      (["nodes", "edges", "terrain", "fills", "walks", "waters"] as const).some(
+      (["nodes", "edges", "terrain", "fills", "walks", "waters", "land"] as const).some(
         (k) => old[k] !== doc[k],
       );
     if (land) {

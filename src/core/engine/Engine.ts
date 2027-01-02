@@ -188,10 +188,12 @@ export class Engine {
   /** Moves the build camera to show the whole town. */
   frameTown() {
     const nodes = Object.values(town.get().nodes);
-    const pts = [...nodes, ...town.get().objects];
+    const { land, objects } = town.get();
+    const coast = (land ?? []).flatMap((poly) => poly[0].map(([x, z]) => ({ x, z })));
+    const pts = [...nodes, ...objects, ...coast];
     if (!pts.length) {
       this.rig.target.set(0, 0, 0);
-      this.rig.distance = 130;
+      this.rig.distance = land ? 260 : 130;
       return;
     }
     const box = new THREE.Box3().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0, p.z)));

@@ -158,6 +158,12 @@ export const readTown = (raw: unknown): { doc: TownDoc; assets: Record<string, s
       drop: num(w.drop, 0.6, 0.1, 30),
     }))
     .filter((w) => w.points.length > 1);
+  if (Array.isArray(raw.land))
+    doc.land = raw.land
+      .filter(Array.isArray)
+      .map((poly) => poly.map(points))
+      .filter((poly) => poly[0]?.length > 2)
+      .map((poly) => poly.filter((ring) => ring.length > 2));
   doc.objects = list(raw.objects)
     .map(readObject)
     .filter((o) => o !== null);
