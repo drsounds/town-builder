@@ -26,6 +26,8 @@ import { InsideSpace } from "./Inside";
 import { storeysOf } from "../geometry/buildings";
 import { TownView } from "./TownView";
 import { indoors } from "./indoors";
+import { playAir, playThunder, type Air } from "../audio/ambience";
+import { sounds } from "../audio/sounds";
 import { weathering } from "./weathering";
 
 type Finger = { x: number; y: number; id: number };
@@ -137,6 +139,8 @@ export class Engine {
     window.addEventListener("blur", release);
     this.unsubscribe.push(() => window.removeEventListener("blur", release));
     this.unsubscribe.push(town.subscribe(this.sync), ui.subscribe(this.sync));
+    this.unsubscribe.push(sounds.listen());
+    this.sky.onFlash = () => playThunder(this.play ? 1 : 0.5);
     this.fit();
     this.sync();
     requestAnimationFrame(this.frame);
@@ -293,6 +297,7 @@ export class Engine {
   private settle() {
     if (!this.before || this.drag?.kind === "tool" || this.active?.busy) return;
     const changed = this.before !== town.get();
+    if (changed) sounds.play(ui.get().tool === "erase" ? "remove" : "build");
     this.before = null;
     if (changed && ui.get().armed === "once") ui.patch({ armed: "off" });
     if (!isDrawing(ui.get())) this.rest();
@@ -458,6 +463,18 @@ export class Engine {
     weathering.uTurned.value = sky.nature.turned;
   }
 
+  /** What the air sounds like. */
+  private get air(): Air {
+    const { edges, settings } = town.get();
+    const roads = Math.min(1, Object.keys(edges).length / 25);
+    return {
+      weather: this.sky.weather,
+      nature: this.sky.nature,
+      night: this.sky.night,
+      traffic: roads * Math.min(1, settings.traffic / 12),
+    };
+  }
+
   private frame = (now: number) => {
     if (this.stop) return;
     requestAnimationFrame(this.frame);
@@ -468,7 +485,7 @@ export class Engine {
     this.view.materials.flow(now / 1000);
     if (this.play) {
       this.edgeTurn(dt);
-      this.play.update(dt);
+      this.play.update(dt, this.air, this.sky.settled);
       this.sky.follow(this.camera, this.play.focus, 90, dt, false);
     } else {
       if (this.active?.tick) this.active.tick(dt);
@@ -476,6 +493,10 @@ export class Engine {
       this.rig.update(dt);
       this.sky.follow(this.camera, this.rig.target, this.rig.distance, dt, true);
       this.overlay.update(this.camera, this.container.clientHeight);
+      // From up here the town is heard from a distance.
+      const near = THREE.MathUtils.clamp(70 / this.rig.distance, 0.25, 1) * 0.6;
+      playAir(this.air, { volume: near, cover: !!this.inside });
+      sounds.frame(this.camera, !!this.inside);
     }
     // Looking into an open building, rain would fall on its floor.
     if (this.inside) this.sky.precipitation.hide();

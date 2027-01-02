@@ -15,6 +15,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class World {
   private readonly bvh: MeshBVH | null;
   private readonly ray = new THREE.Ray();
+  /** Where the corners of each material begin in the mesh. */
+  private readonly parts: { from: number; on: string }[] = [];
   readonly waters: WaterBody[];
   private readonly ladders: Ladder[];
   /** Elevators: their cabins carry, their closed doors block. */
@@ -26,7 +28,8 @@ export class World {
     const out: number[] = [];
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
-    const take = (g: THREE.BufferGeometry, matrix: THREE.Matrix4) => {
+    const take = (g: THREE.BufferGeometry, matrix: THREE.Matrix4, of: THREE.Mesh) => {
+      this.parts.push({ from: out.length / 3, on: [of.material].flat()[0].name });
       const pos = g.getAttribute("position");
       const idx = g.getIndex();
       const n = idx ? idx.count : pos.count;
@@ -43,9 +46,9 @@ export class World {
         if (o instanceof THREE.InstancedMesh)
           for (let i = 0; i < o.count; i++) {
             o.getMatrixAt(i, m);
-            take(o.geometry, m.premultiply(o.matrixWorld));
+            take(o.geometry, m.premultiply(o.matrixWorld), o);
           }
-        else take(o.geometry, o.matrixWorld);
+        else take(o.geometry, o.matrixWorld, o);
       });
     }
     const g = new THREE.BufferGeometry();
@@ -98,6 +101,15 @@ export class World {
         };
     }
     return hit;
+  }
+
+  /** The material under (x, y, z), for the sound of steps. */
+  under(x: number, y: number, z: number): string | undefined {
+    if (!this.bvh || this.lifts.some((l) => l.floorAt(x, y, z) !== null)) return undefined;
+    this.ray.origin.set(x, y, z);
+    this.ray.direction.copy(DOWN);
+    const hit = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, 3);
+    return hit?.face ? this.parts.filter((p) => p.from <= hit.face!.a).pop()?.on : undefined;
   }
 
   /** How high the ceiling above (x, y, z) is, at most `far` up. */

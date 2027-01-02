@@ -1,4 +1,4 @@
-import { ArrowLeft, CarFront, LogOut } from "lucide-react";
+import { ArrowLeft, CarFront, LogOut, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { registry } from "@/core/apps/catalog";
 import type { Engine } from "@/core/engine/Engine";
@@ -25,6 +25,8 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
   const [touch] = useState(isTouch);
   const side = useStore(ui, (u) => u.panel === "weather") ? registry.get("weather") : undefined;
   const Side = side?.Panel;
+  const sound = useStore(ui, (u) => u.sound);
+  const Speaker = sound ? Volume2 : VolumeX;
   const first = mode === "fps";
   return (
     <div
@@ -56,6 +58,16 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
             <ArrowLeft className="h-5 w-5" /> Build
           </button>
           <ClockPill />
+          <button
+            type="button"
+            aria-label="Sound"
+            aria-pressed={sound}
+            title={sound ? "Turn sound off (M)" : "Turn sound on (M)"}
+            onClick={() => ui.patch({ sound: !sound })}
+            className="ui-surface-strong ui-line-2 ui-ink pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md"
+          >
+            <Speaker className="h-5 w-5" strokeWidth={1.8} />
+          </button>
         </div>
         <div className="flex flex-col gap-2 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-0">
           {registry.byKind("mode").map(({ manifest: m, icon }) => (

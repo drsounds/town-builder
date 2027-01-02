@@ -98,6 +98,8 @@ export class Sky {
   /** How far the wind has carried the clouds. */
   readonly drift = new THREE.Vector2();
   private flash = 0;
+  /** Lightning strikes. */
+  onFlash = () => {};
   private nextFlash = 6;
   private readonly still =
     typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -124,6 +126,11 @@ export class Sky {
     scene.add(this.sun, this.sun.target, this.fill, this.dome);
     scene.fog = this.fog;
     scene.background = this.background;
+  }
+
+  /** The weather as it shows right now. */
+  get weather(): Weather {
+    return this.now;
   }
 
   /** What is higher up than any roof. */
@@ -167,8 +174,9 @@ export class Sky {
     grey(mix(u.uLow.value, a.low, b.low), 0.72);
 
     this.flash = Math.max(0, this.flash - dt * 2.2);
-    if (w.storm > 0.6 && !this.still && (this.nextFlash -= dt) < 0) {
-      this.flash = 1;
+    if (w.storm > 0.6 && (this.nextFlash -= dt) < 0) {
+      if (!this.still) this.flash = 1;
+      this.onFlash();
       this.nextFlash = 7 + Math.random() * 12;
     }
     u.uTop.value.lerp(SCRATCH.set("#aab4d8"), this.flash * 0.4);
