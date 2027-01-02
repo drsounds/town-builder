@@ -1,8 +1,8 @@
 import type { ShapeKind } from "@/core/doc/types";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
 export type NodeKind = "empty" | "player-spawn" | "car-spawn" | ShapeKind;
-export const nodeSettings = new Store<{ kind: NodeKind; color: string }>({
+export const nodeSettings = kept<{ kind: NodeKind; color: string }>("nodes", {
   kind: "empty",
   color: "#d08a4a",
 });

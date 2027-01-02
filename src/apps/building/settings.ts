@@ -1,21 +1,22 @@
 import { PALETTES, randomLook, type BuildingLook } from "@/core/doc/objectOps";
 import type { BuildingStyle } from "@/core/doc/types";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const buildingSettings = new Store<
-  BuildingLook & { vary: boolean; outline: "rect" | "polygon" }
->({
-  style: "brick",
-  form: "block",
-  floors: 4,
-  roof: "flat",
-  shop: true,
-  color: PALETTES.brick.walls[0],
-  roofColor: PALETTES.brick.roofs[0],
-  accent: "#35e0ff",
-  vary: true,
-  outline: "rect",
-});
+export const buildingSettings = kept<BuildingLook & { vary: boolean; outline: "rect" | "polygon" }>(
+  "building",
+  {
+    style: "brick",
+    form: "block",
+    floors: 4,
+    roof: "flat",
+    shop: true,
+    color: PALETTES.brick.walls[0],
+    roofColor: PALETTES.brick.roofs[0],
+    accent: "#35e0ff",
+    vary: true,
+    outline: "rect",
+  },
+);
 
 export const pickStyle = (style: BuildingStyle) =>
   buildingSettings.patch(randomLook(style, Math.random));

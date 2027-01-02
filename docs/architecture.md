@@ -38,6 +38,23 @@ Streets are a graph of nodes and edges. A node has the height of its asphalt (`y
 
 `land` is null for a town on dry land. In a water town it holds the land as polygons, and everything around them, out to the edge of the map, is one body of water. The ground's heights run on under the water, so streets drawn across it become bridges.
 
+## What is remembered
+
+Everything is saved by itself, split as in soarfulness. Nothing leaves the browser.
+
+| What                                                                | Where                                | Code                                  |
+| ------------------------------------------------------------------- | ------------------------------------ | ------------------------------------- |
+| The town and imported models                                        | IndexedDB `town-builder`             | `lib/storage.ts`                      |
+| A tool's settings                                                   | localStorage `town-builder:<app id>` | `kept(name, usual)` in `core/kept.ts` |
+| Settings in `ui` (`UI_SETTINGS`)                                    | localStorage `town-builder:ui`       | `lib/session.ts`                      |
+| Where you left off: view, tool, open building, clock, walk or drive | localStorage `town-builder:session`  | `lib/session.ts`                      |
+
+- A page that closes can't wait for IndexedDB, so a town with unsaved changes is also written to localStorage `town-builder:latest-town`, and removed once IndexedDB has it.
+- Make the settings of a new tool with `kept`, not `new Store`, and they are remembered.
+- A new part of `ui` is remembered when it is in `UI_SETTINGS` (a setting) or in `WORK` in `session.ts` (what you were doing).
+- Saves from older versions must keep loading. Unknown and missing fields are ignored. If the meaning of `Session` changes, raise its `v`, and old ones are dropped.
+- A walk goes on from `PlaySession.whereabouts`. Traffic, and an elevator's accident, start over.
+
 ## From data to triangles
 
 `buildTown(doc)` in `core/geometry`:

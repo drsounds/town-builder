@@ -173,17 +173,16 @@ export type Ui = {
   hint: string;
 };
 
-const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows", "sound", "volume", "exportWater"];
-const KEY = "town-builder:ui";
-
-const loadUi = (): Partial<Ui> => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-};
-
+/** The parts that are settings. lib/session.ts remembers them, and where you were. */
+export const UI_SETTINGS = [
+  "grid",
+  "snap",
+  "retro",
+  "shadows",
+  "sound",
+  "volume",
+  "exportWater",
+] as const satisfies (keyof Ui)[];
 export const ui = new Store<Ui>({
   tool: "street",
   armed: "off",
@@ -204,16 +203,6 @@ export const ui = new Store<Ui>({
   exportWater: true,
   toast: null,
   hint: "",
-  ...(typeof localStorage === "undefined" ? {} : loadUi()),
-});
-
-ui.subscribe(() => {
-  const now = ui.get();
-  try {
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, now[k]]))));
-  } catch {
-    // Private windows may refuse storage; the settings just aren't remembered.
-  }
 });
 
 /** Whether a drag goes to the tool instead of the view. */

@@ -1,7 +1,7 @@
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
 /** An empty colour is the piece's own. */
-export const furnitureSettings = new Store<{ kind: string; turn: number; color: string }>({
+export const furnitureSettings = kept<{ kind: string; turn: number; color: string }>("furniture", {
   kind: "sofa",
   turn: 0,
   color: "",

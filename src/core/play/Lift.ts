@@ -163,6 +163,15 @@ export class Lift {
       this.target = stop;
   }
 
+  /** Has the cabin stand at a stop, with its doors open. */
+  standAt(stop: number) {
+    const y = this.spec.stops[stop];
+    if (y === undefined) return;
+    this.y = y;
+    this.target = stop;
+    this.show();
+  }
+
   /** Meters per second, up or down. */
   get pace() {
     return this.speed;

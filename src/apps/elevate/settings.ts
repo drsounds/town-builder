@@ -1,12 +1,12 @@
 import type { Shape } from "@/core/doc/terrainOps";
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const elevateSettings = new Store<{
+export const elevateSettings = kept<{
   shape: Shape;
   radius: number;
   speed: number;
   hardness: number;
-}>({
+}>("elevate", {
   shape: "raise",
   radius: 45,
   speed: 6,

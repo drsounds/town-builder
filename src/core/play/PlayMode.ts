@@ -42,6 +42,24 @@ export const playHud = new Store<{
   looking: boolean;
 }>({ speed: 0, canEnter: false, driving: false, lift: null, looking: false });
 
+type Place = { x: number; y: number; z: number; yaw: number };
+/** Where someone was in the town, to go on from there another day. */
+export type KeptPlay = {
+  mode: Exclude<Mode, "build">;
+  foot: "walk" | "fps";
+  player: Place;
+  /** The car they drove last, and whether they sit in it. */
+  car: Place & { color: string };
+  driving: boolean;
+  /** The driver's view. */
+  near: boolean;
+  /** The camera: how it is turned, and where it is in a flight. */
+  look: { x: number; y: number; z: number; yaw: number; tilt: number };
+  /** The stop each elevator is at, and the one the player stands in, or -1. */
+  lifts: number[];
+  rides: number;
+};
+
 /** Eyes above the feet. */
 const EYES = { stand: 1.62, crouch: 1 };
 const NEAR = { usual: 0.3, first: 0.1 };
@@ -87,6 +105,8 @@ export class PlaySession {
     focus: THREE.Vector3,
     /** Where to start on foot, such as inside a building. */
     start: THREE.Vector3 | null = null,
+    /** Goes on from here instead. */
+    kept: KeptPlay | null = null,
   ) {
     this.mode = mode;
     if (mode === "fps") this.foot = "fps";
@@ -114,7 +134,9 @@ export class PlaySession {
         )[0];
     const carSpawn = closest("car");
     const lane = laneStart(view.town.network, [focus.x, focus.z], doc.settings.driveSide);
-    const own = this.makeCar(CAR_COLORS[0]);
+    const own = this.makeCar(
+      kept && CAR_COLORS.includes(kept.car.color) ? kept.car.color : CAR_COLORS[0],
+    );
     if (carSpawn)
       own.place(
         carSpawn.x,
@@ -146,6 +168,7 @@ export class PlaySession {
       this.camTilt = -Math.asin(look.y);
     }
     if (mode === "fps") this.camTilt = 0;
+    if (kept) this.goOn(kept, own);
     this.setTraffic(doc.settings.traffic);
     this.input.onKey = (code) => {
       if (code === "KeyE") this.use();
@@ -166,11 +189,47 @@ export class PlaySession {
     };
   }
 
+  get whereabouts(): KeptPlay {
+    const place = ({ position: p, yaw }: Player | Vehicle) => ({ x: p.x, y: p.y, z: p.z, yaw });
+    // Whoever gets out of a car parks it last.
+    const car = this.car ?? [...this.parked].at(-1)!;
+    const { lifts } = this.world;
+    const { x, y, z } = this.mode === "fly" ? this.eye : this.camera.position;
+    return {
+      mode: this.mode,
+      foot: this.foot,
+      player: place(this.player),
+      car: { ...place(car), color: car.mesh.userData.color as string },
+      driving: !!this.car,
+      near: this.near,
+      look: { x, y, z, yaw: this.camYaw, tilt: this.camTilt },
+      lifts: lifts.map((l) => l.at),
+      rides: this.car ? -1 : lifts.findIndex((l) => l.holds(this.player.position)),
+    };
+  }
+
+  /** Puts the player, their car and the elevators back where they were. */
+  private goOn({ player: p, car: c, look, ...kept }: KeptPlay, own: Vehicle) {
+    own.place(c.x, c.y, c.z, c.yaw);
+    this.player.place(new THREE.Vector3(p.x, p.y, p.z), p.yaw);
+    this.world.lifts.forEach((l, i) => l.standAt(kept.lifts[i] ?? 0));
+    // The cabin may have been between two floors.
+    const cab = this.world.lifts[kept.rides];
+    if (cab) this.player.place(new THREE.Vector3(p.x, cab.middle.y - 1, p.z), p.yaw);
+    if (kept.driving && !this.car) this.enter(own);
+    this.foot = kept.foot;
+    this.near = kept.near;
+    this.camYaw = look.yaw;
+    this.camTilt = look.tilt;
+    this.eye.set(look.x, look.y, look.z);
+  }
+
   private makeCar(color: string) {
     let g = this.carGeometry.get(color);
     if (!g) this.carGeometry.set(color, (g = toGeometry(carMesh(color).parts.get("kit")!)));
     const mesh = new THREE.Mesh(g, this.view.materials.get("kit"));
     mesh.castShadow = true;
+    mesh.userData.color = color;
     this.root.add(mesh);
     return new Vehicle(mesh);
   }

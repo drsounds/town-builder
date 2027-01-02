@@ -1,3 +1,4 @@
+import { dropKept, readKept, writeKept } from "@/core/kept";
 import { Store, town } from "@/core/store";
 import { readTown } from "@/core/doc/townFile";
 import type { TownDoc } from "@/core/doc/types";
@@ -34,7 +35,16 @@ const request = async <T>(
 export type SaveState = "saved" | "saving" | "off";
 export const saveState = new Store<SaveState>("saved");
 
+/** Holds a town with changes that IndexedDB may not have got, since a page that closes can't wait for it. */
+const LATEST = "latest-town";
+
 export const loadTown = async (): Promise<TownDoc | null> => {
+  try {
+    const latest = readKept(LATEST);
+    if (latest) return readTown(latest).doc;
+  } catch {
+    // Damaged. The one in IndexedDB is at most a moment older.
+  }
   const raw = await request("state", "readonly", (s) => s.get("town"));
   return raw ? readTown(raw).doc : null;
 };
@@ -49,17 +59,22 @@ export const cleanAssets = async (keep: string[]) => {
     if (!keep.includes(String(key))) await request("assets", "readwrite", (s) => s.delete(key));
 };
 
-/** Saves every change shortly after it happens, and at once when the page is left. */
-export const startAutosave = () => {
+/**
+ * Saves every change shortly after it happens, and at once when the page is
+ * left. `now` saves the town as it is, too.
+ */
+export const startAutosave = (now: boolean) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let dirty = false;
+  let dirty = now;
   const save = async () => {
     clearTimeout(timer);
     if (!dirty) return;
     dirty = false;
     try {
       await request("state", "readwrite", (s) => s.put(town.get(), "town"));
-      if (!dirty) saveState.set("saved");
+      if (dirty) return;
+      saveState.set("saved");
+      dropKept(LATEST);
     } catch {
       saveState.set("off");
     }
@@ -70,13 +85,18 @@ export const startAutosave = () => {
     clearTimeout(timer);
     timer = setTimeout(save, 500);
   });
-  const hide = () => void (document.visibilityState === "hidden" && save());
+  const leave = () => {
+    if (saveState.get() === "saving") writeKept(LATEST, town.get());
+    void save();
+  };
+  const hide = () => void (document.visibilityState === "hidden" && leave());
   document.addEventListener("visibilitychange", hide);
-  window.addEventListener("pagehide", save);
+  window.addEventListener("pagehide", leave);
+  void save();
   return () => {
     stop();
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", hide);
-    window.removeEventListener("pagehide", save);
+    window.removeEventListener("pagehide", leave);
   };
 };

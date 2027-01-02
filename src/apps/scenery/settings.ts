@@ -1,6 +1,6 @@
-import { Store } from "@/core/store";
+import { kept } from "@/core/kept";
 
-export const scenerySettings = new Store<{ kind: string; row: boolean; turn: number }>({
+export const scenerySettings = kept<{ kind: string; row: boolean; turn: number }>("scenery", {
   kind: "tree",
   row: false,
   turn: 0,
