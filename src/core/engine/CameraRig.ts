@@ -3,6 +3,19 @@ import * as THREE from "three";
 const MIN_TILT = 0.02;
 const MAX_TILT = 1.5;
 
+/** The usual tilt, between above and the side. */
+const ANGLED = 0.85;
+const QUARTER = Math.PI / 2;
+
+/** A direction to look from: one of the map's axes, or the usual angle. */
+export type Side = "x" | "-x" | "y" | "z" | "-z" | "angle";
+const AZIMUTH = { z: 0, x: QUARTER, "-z": 2 * QUARTER, "-x": -QUARTER };
+const ACROSS = { x: "-x", "-x": "x", z: "-z", "-z": "z" } as const;
+
+/** The same direction as `angle`, by the shortest turn from `from`. */
+const nearest = (from: number, angle: number) =>
+  from + Math.atan2(Math.sin(angle - from), Math.cos(angle - from));
+
 /** The build camera: looks at a point on the ground from a distance. */
 export class CameraRig {
   readonly target = new THREE.Vector3(0, 0, 0);
@@ -50,6 +63,22 @@ export class CameraRig {
 
   twist(angle: number) {
     this.azimuth += angle;
+  }
+
+  /** Looks along an axis. From there already, it looks from the other side, or at an angle. */
+  lookFrom(side: Side) {
+    if (side === "angle") {
+      this.tilt = ANGLED;
+    } else if (side === "y") {
+      const above = this.tilt <= MIN_TILT;
+      this.tilt = above ? ANGLED : MIN_TILT;
+      if (!above) this.azimuth = Math.round(this.azimuth / QUARTER) * QUARTER;
+    } else {
+      const to = nearest(this.azimuth, AZIMUTH[side]);
+      const there = this.tilt === MAX_TILT && Math.abs(to - this.azimuth) < 0.01;
+      this.azimuth = there ? nearest(this.azimuth, AZIMUTH[ACROSS[side]]) : to;
+      this.tilt = MAX_TILT;
+    }
   }
 
   update(dt: number) {
