@@ -56,6 +56,7 @@ Dragging with one finger or the left mouse button always moves the view, whichev
 - **Stop:** press the button again, or Escape.
 - **Turn and zoom:** two or three fingers, or the right mouse button and the wheel.
 - **Mouse, as in Blender:** the middle button turns the view, Shift + middle moves it, and Ctrl + middle (up is closer) or the wheel zooms. These also work with a tool on, between the points of a drawing.
+- **Gizmo:** the axes in the corner show which way you look. Drag them to turn the view, also with one finger. Press an axis to look along it, press it again for the opposite side, and press between the axes for the usual angle. Y is up.
 - **Straight angles:** hold Alt while drawing lines, for steps of 15 degrees.
 
 When no tool is on, a click or tap picks what is under it and switches to Select, whichever tool was picked.

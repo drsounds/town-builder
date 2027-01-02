@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Compass, Redo2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Redo2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { registry } from "@/core/apps/catalog";
 import type { Engine } from "@/core/engine/Engine";
@@ -8,6 +8,7 @@ import { GlassPanel, HudIconButton } from "./HudControls";
 import { DrawButton } from "./DrawButton";
 import { InsideBar } from "./InsideBar";
 import { Inspector } from "./Inspector";
+import { ViewGizmo } from "./ViewGizmo";
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", off: "Not saved" };
 
@@ -39,7 +40,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
       }}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-2 pr-[72px] max-md:landscape:pr-[362px]">
+        <div className="flex min-w-0 flex-col gap-2 pr-[72px] max-md:landscape:pr-[382px]">
           <div className="flex min-w-0 gap-2">
             <button
               type="button"
@@ -79,21 +80,13 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
             </div>
           )}
         </div>
-        <div className="absolute right-[calc(4px+var(--safe-r))] flex flex-col items-center gap-2 max-md:landscape:flex-row">
+        <div className="absolute right-[calc(4px+var(--safe-r))] flex flex-col items-center gap-2 max-md:landscape:flex-row max-md:landscape:items-start md:[@media(max-height:480px)]:[&_button>span+span]:hidden">
+          <ViewGizmo engine={engine} />
           <HudIconButton
             label="View"
             icon={ViewIcon}
             active={panel === "view"}
             onClick={() => toggle("view")}
-          />
-          <HudIconButton
-            label="Tilt"
-            hint="Look from above or from the side"
-            icon={Compass}
-            onClick={() => {
-              const { rig } = engine;
-              rig.tilt = rig.tilt < 0.4 ? 0.85 : rig.tilt < 1 ? 1.25 : 0.02;
-            }}
           />
           {registry.byKind("mode").map(({ manifest: m, icon }) => (
             <HudIconButton
