@@ -38,6 +38,7 @@ export const exportGlb = async (
       roughness: key === "water" ? 0.2 : 1,
     });
     if (key === "water") Object.assign(lit, { transparent: true, opacity: 0.82 });
+    if (key === "glass") Object.assign(lit, { transparent: true, opacity: 0.32, roughness: 0.1 });
     if (key === "lamp") lit.emissive.set("#fff0c0");
     materials.set(key, lit);
     return lit;
@@ -51,7 +52,7 @@ export const exportGlb = async (
   const meshes = (b: MeshBuilder, prefix: string, parent: THREE.Object3D) => {
     for (const [key, part] of b.parts) {
       const mesh = new THREE.Mesh(toGeometry(part), material(key));
-      mesh.name = prefix ? `${prefix}-${key}` : key;
+      mesh.name = prefix ? `${prefix}-${key}` : mesh.material.name;
       parent.add(mesh);
     }
   };

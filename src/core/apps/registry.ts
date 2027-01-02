@@ -25,9 +25,14 @@ export class AppRegistry {
       if (m.kind === "tool" && !createTool) problems.push(`${m.id}: a tool needs createTool`);
       if (m.kind === "tool" && !m.action) problems.push(`${m.id}: a tool needs an action`);
       if (m.shortcut) {
-        const other = keys.get(m.shortcut);
-        if (other) problems.push(`${m.id}: shortcut ${m.shortcut} is taken by ${other}`);
-        keys.set(m.shortcut, m.id);
+        // Tools in the town and tools inside a building never show together.
+        const scopes = m.kind === "tool" ? [m.scope ?? "town"] : ["town", "inside"];
+        for (const scope of scopes) {
+          const key = `${scope} ${m.shortcut}`;
+          const other = keys.get(key);
+          if (other) problems.push(`${m.id}: shortcut ${m.shortcut} is taken by ${other}`);
+          keys.set(key, m.id);
+        }
       }
     }
     return problems;
@@ -37,4 +42,7 @@ export class AppRegistry {
   get = (id: string) => this.apps.find((a) => a.manifest.id === id);
   byKind = (kind: AppDefinition["manifest"]["kind"]) =>
     this.apps.filter((a) => a.manifest.kind === kind);
+  /** The toolbar: in the town, or inside a building. */
+  tools = (inside: boolean) =>
+    this.byKind("tool").filter((a) => (a.manifest.scope === "inside") === inside);
 }

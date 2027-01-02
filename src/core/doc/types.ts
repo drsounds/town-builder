@@ -99,6 +99,143 @@ export const BUILDING_FORMS = [
 export type BuildingForm = (typeof BUILDING_FORMS)[number];
 export const ROOF_TYPES = ["flat", "gable", "hip", "dome", "spire"] as const;
 export type RoofType = (typeof ROOF_TYPES)[number];
+
+// ---------- inside a building ----------
+// Everything below is in the building's own space: x and z around its origin,
+// before it is turned. `level` counts floors from 0 at street level.
+
+export const FLOORINGS = [
+  "parquet",
+  "boards",
+  "tiles",
+  "checker",
+  "carpet",
+  "marble",
+  "concrete",
+] as const;
+export type Flooring = (typeof FLOORINGS)[number];
+export const WALLPAPERS = ["plain", "stripes", "panel", "tiles", "bricks", "wood"] as const;
+export type Wallpaper = (typeof WALLPAPERS)[number];
+export type Finish = {
+  floor: Flooring;
+  floorColor: string;
+  paper: Wallpaper;
+  paperColor: string;
+};
+/** A room brings its own walls. Where rooms overlap, the later one wins. */
+export type Room = { id: string; level: number; points: V2[] } & Finish;
+export type InnerWall = { id: string; level: number; points: V2[] };
+
+export const OPENING_KINDS = [
+  "door",
+  "double",
+  "glassdoor",
+  "arch",
+  "window",
+  "wide",
+  "tall",
+] as const;
+export type OpeningKind = (typeof OPENING_KINDS)[number];
+/** A hole in whichever wall stands at (x, z). Its front is +x at ry = 0. */
+export type Opening = {
+  id: string;
+  level: number;
+  x: number;
+  z: number;
+  ry: number;
+  kind: OpeningKind;
+  width: number;
+  color: string;
+};
+
+export const STAIR_KINDS = ["straight", "turn", "spiral"] as const;
+export type StairKind = (typeof STAIR_KINDS)[number];
+/** Stairs from `level` to the floor above. They start at -x. */
+export type Stairs = {
+  id: string;
+  level: number;
+  x: number;
+  z: number;
+  ry: number;
+  kind: StairKind;
+  color: string;
+};
+/** An elevator between two floors. Its doors are at +x. */
+export type Lift = {
+  id: string;
+  from: number;
+  to: number;
+  x: number;
+  z: number;
+  ry: number;
+  color: string;
+};
+/** Furniture; `y` is its height above the floor. */
+export type Item = {
+  id: string;
+  level: number;
+  kind: string;
+  x: number;
+  y: number;
+  z: number;
+  ry: number;
+  color: string;
+};
+export const POSTER_DESIGNS = [
+  "text",
+  "neon",
+  "exit",
+  "arrow",
+  "film",
+  "sunset",
+  "mountain",
+  "abstract",
+  "portrait",
+  "map",
+  "picture",
+] as const;
+export type PosterDesign = (typeof POSTER_DESIGNS)[number];
+/** Something flat on a wall, inside or on the facade. `y` is the height of its middle. */
+export type Poster = {
+  id: string;
+  level: number;
+  x: number;
+  y: number;
+  z: number;
+  ry: number;
+  w: number;
+  h: number;
+  design: PosterDesign;
+  text: string;
+  color: string;
+  ink: string;
+  /** For "picture": a small image as a data: URL. */
+  image?: string;
+};
+
+export type Interior = {
+  /** Floor and walls outside any room, by level. */
+  base: Record<string, Finish>;
+  rooms: Room[];
+  walls: InnerWall[];
+  openings: Opening[];
+  stairs: Stairs[];
+  lifts: Lift[];
+  items: Item[];
+  posters: Poster[];
+};
+export const PART_LISTS = [
+  "rooms",
+  "walls",
+  "openings",
+  "stairs",
+  "lifts",
+  "items",
+  "posters",
+] as const;
+export type PartList = (typeof PART_LISTS)[number];
+export type PartOf = { [K in PartList]: Interior[K][number] };
+
 export type Building = ObjectBase & {
   type: "building";
   style: BuildingStyle;
@@ -112,6 +249,8 @@ export type Building = ObjectBase & {
   accent: string;
   /** Outline around the object's origin, before rotation. */
   footprint: V2[];
+  /** Rooms, stairs and furniture, once someone has modelled the inside. */
+  interior?: Interior;
 };
 export type Scenery = ObjectBase & { type: "scenery"; kind: string };
 export type ShapeKind =

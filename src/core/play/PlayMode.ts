@@ -5,13 +5,20 @@ import { CAR_COLORS, carMesh } from "../geometry/objects";
 import { dryPoint } from "../doc/landOps";
 import { Store, town, ui, type PlayMode as Mode } from "../store";
 import { Input, touchPad } from "./Input";
+import { Lift } from "./Lift";
 import { Player } from "./Player";
 import { laneStart, Traffic, type Obstacle, type TrafficCar } from "./Traffic";
 import { Vehicle } from "./Vehicle";
 import { World } from "./World";
 
 /** What the on-screen controls show. */
-export const playHud = new Store({ speed: 0, canEnter: false, driving: false });
+export const playHud = new Store<{
+  speed: number;
+  canEnter: boolean;
+  driving: boolean;
+  /** In an elevator: whether there are floors above and below. */
+  lift: "up" | "down" | "both" | null;
+}>({ speed: 0, canEnter: false, driving: false, lift: null });
 
 /** Runs the town: on foot, behind the wheel, or flying through walls. */
 export class PlaySession {
@@ -33,6 +40,9 @@ export class PlaySession {
   private near = false;
   private readonly eye = new THREE.Vector3();
   private fresh = true;
+  private readonly lamps: THREE.Vector3[];
+  /** A few lights that go to the lamps nearest to the player. */
+  private readonly lights: THREE.PointLight[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -40,13 +50,23 @@ export class PlaySession {
     private readonly view: TownView,
     mode: Exclude<Mode, "build">,
     focus: THREE.Vector3,
+    /** Where to start on foot, such as inside a building. */
+    start: THREE.Vector3 | null = null,
   ) {
     this.mode = mode;
     const doc = town.get();
     this.world = new World(view);
+    this.world.lifts = view.lifts().map((l) => new Lift(l, view.materials.get("kit")));
+    for (const l of this.world.lifts) this.root.add(l.mesh);
     this.player = new Player(view.materials);
     this.traffic = new Traffic(view.town.network, doc.settings);
     this.root.add(this.player.mesh);
+    this.lamps = view.lamps();
+    for (let i = 0; i < Math.min(3, this.lamps.length); i++) {
+      const light = new THREE.PointLight("#ffe2b0", 0, 11, 1.4);
+      this.lights.push(light);
+      this.root.add(light);
+    }
     scene.add(this.root);
 
     // The player's car: at the nearest car spawn, or in the nearest lane.
@@ -76,7 +96,8 @@ export class PlaySession {
     this.parked.add(own);
 
     const foot = closest("player");
-    if (foot)
+    if (start) this.player.place(start, 0);
+    else if (foot)
       this.player.place(
         new THREE.Vector3(foot.x, view.groundAt(foot.x, foot.z) + foot.y, foot.z),
         foot.ry,
@@ -92,7 +113,8 @@ export class PlaySession {
     }
     this.setTraffic(doc.settings.traffic);
     this.input.onKey = (code) => {
-      if (code === "KeyE" && this.mode !== "fly") this.useCar();
+      if (this.lift && (code === "KeyE" || code === "KeyQ")) this.ride(code === "KeyE" ? 1 : -1);
+      else if (code === "KeyE" && this.mode !== "fly") this.useCar();
       if (code === "KeyV") this.near = !this.near;
       if (code === "KeyR") this.car?.rescue();
       if (code === "KeyF")
@@ -159,6 +181,13 @@ export class PlaySession {
     }
     ui.patch({ mode: this.mode });
   };
+
+  /** The elevator the player stands in. */
+  private get lift(): Lift | undefined {
+    if (this.car || this.mode !== "walk") return undefined;
+    return this.world.lifts.find((l) => l.holds(this.player.position));
+  }
+  ride = (by: 1 | -1) => this.lift?.go(by);
 
   private reachable(): Vehicle | null {
     let best: Vehicle | null = null;
@@ -252,6 +281,7 @@ export class PlaySession {
       }
     } else {
       const [c, s] = [Math.cos(this.camYaw), Math.sin(this.camYaw)];
+      for (const l of this.world.lifts) l.step(dt, this.player.position);
       // Forward is (c, -s) on the ground, right is (s, c).
       this.player.step(
         dt,
@@ -264,11 +294,31 @@ export class PlaySession {
       );
     }
     this.follow(dt);
-    const hud = playHud.get();
+    this.shine();
     const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
     const canEnter = !fly && !this.car && !!this.reachable();
-    if (hud.speed !== speed || hud.canEnter !== canEnter || hud.driving !== !!this.car)
-      playHud.set({ speed, canEnter, driving: !!this.car });
+    const cab = this.lift;
+    const last = (cab?.spec.stops.length ?? 1) - 1;
+    const lift = !cab || !last ? null : cab.stop === 0 ? "up" : cab.stop === last ? "down" : "both";
+    playHud.patch({ speed, canEnter, driving: !!this.car, lift });
+  }
+
+  private shine() {
+    if (!this.lights.length) return;
+    const p = this.focus;
+    // Lamps on this floor come before those above and below.
+    const far = (l: THREE.Vector3) =>
+      Math.hypot(l.x - p.x, l.z - p.z) + Math.max(0, Math.abs(l.y - p.y - 1.4) - 1.4) * 8;
+    const near = this.lamps
+      .map((l) => ({ l, d: far(l) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, this.lights.length);
+    this.lights.forEach((light, i) => {
+      const { l, d } = near[i];
+      light.position.copy(l);
+      light.intensity =
+        THREE.MathUtils.clamp(2 - d / 9, 0, 1) * (4 + 5 * this.view.materials.night);
+    });
   }
 
   private fly(dt: number, x: number, y: number) {
@@ -323,10 +373,11 @@ export class PlaySession {
   dispose() {
     this.scene.remove(this.root);
     this.input.dispose();
+    for (const l of this.world.lifts) l.dispose();
     this.world.dispose();
     for (const g of this.carGeometry.values()) g.dispose();
     this.player.mesh.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    playHud.set({ speed: 0, canEnter: false, driving: false });
+    playHud.set({ speed: 0, canEnter: false, driving: false, lift: null });
     touchPad.set({ x: 0, y: 0, jump: false, brake: false });
   }
 }

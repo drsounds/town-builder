@@ -1,5 +1,6 @@
-import { Copy, Plus, Scissors, Trash2, X } from "lucide-react";
+import { Copy, DoorOpen, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { PartFields, partTitle } from "@/apps/inside-select/PartFields";
 import { BuildingFields } from "@/apps/building/BuildingFields";
 import { JettyFields } from "@/apps/jetty/JettyFields";
 import { SHAPE_COLORS } from "@/apps/nodes/NodesPanel";
@@ -18,7 +19,9 @@ import {
 } from "@/core/doc/types";
 import { removeSelection } from "@/core/engine/remove";
 import { SCENERY, SHAPES } from "@/core/geometry/objects";
-import { town, ui, useStore } from "@/core/store";
+import { storeysOf } from "@/core/geometry/buildings";
+import { findPart } from "@/core/doc/insideOps";
+import { goInside, toast, town, ui, useStore } from "@/core/store";
 import {
   Button,
   Choice,
@@ -39,6 +42,7 @@ const KINDS = {
   walk: "Path",
   water: "Water",
   jetty: "Jetty",
+  inside: "Inside",
 };
 const DEG = 180 / Math.PI;
 
@@ -134,6 +138,20 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
   const size = (v: number) => Math.max(0.01, v);
   return (
     <>
+      {o.type === "building" && (
+        <div className="pt-1 pb-2">
+          <Button
+            icon={DoorOpen}
+            onClick={() =>
+              storeysOf(o).length
+                ? goInside(o.id)
+                : toast("This building is too small to go inside. Add floors or make it wider.")
+            }
+          >
+            Model inside
+          </Button>
+        </div>
+      )}
       <Row label="Id" stack>
         <TextField
           id="object-id"
@@ -340,8 +358,11 @@ export const Inspector = ({ className }: { className?: string }) => {
   const walk = s.kind === "walk" ? doc.walks.find((k) => k.id === s.id) : undefined;
   const water = s.kind === "water" ? doc.waters.find((k) => k.id === s.id) : undefined;
   const jetty = s.kind === "jetty" ? doc.jetties.find((k) => k.id === s.id) : undefined;
+  const host = doc.objects.find((k) => k.id === ui.get().inside?.id);
+  const open = s.kind === "inside" && host?.type === "building" ? host : undefined;
   const there =
     o ??
+    (open && findPart(open, s.id)) ??
     walk ??
     water ??
     jetty ??
@@ -349,11 +370,12 @@ export const Inspector = ({ className }: { className?: string }) => {
   if (!there) return null;
   return (
     <GlassPanel
-      title={o ? title(o) : KINDS[s.kind]}
+      title={o ? title(o) : open ? partTitle(open, s.id) : KINDS[s.kind]}
       onClose={() => ui.patch({ selection: null })}
       className={className}
     >
       {o && <ObjectFields key={o.id} o={o} />}
+      {open && <PartFields key={s.id} b={open} id={s.id} />}
       {s.kind === "edge" && <EdgeFields doc={doc} id={s.id} />}
       {s.kind === "node" && <NodeFields doc={doc} id={s.id} />}
       {walk && (

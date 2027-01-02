@@ -1,4 +1,4 @@
-import { ArrowLeft, CarFront, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, CarFront, LogOut } from "lucide-react";
 import { useState } from "react";
 import { registry } from "@/core/apps/catalog";
 import type { Engine } from "@/core/engine/Engine";
@@ -9,7 +9,7 @@ import { HudIconButton } from "./HudControls";
 import { HoldButton, Joystick } from "./Joystick";
 
 const KEYS = {
-  walk: "WASD to walk, Shift to run, Space to jump, E to get in a car, V for first person, drag to look",
+  walk: "WASD to walk, Shift to run, Space to jump, E to get in a car, E and Q up and down in an elevator, V for first person, drag to look",
   drive:
     "WASD to drive, Space for the handbrake, E to get out, R to recover, V for the driver's view",
   fly: "WASD to fly, Q and E down and up, Shift for speed, drag to look, F to land",
@@ -58,6 +58,26 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           </p>
         )}
         <div className="flex flex-col items-end gap-3">
+          {hud.lift && (
+            <div className="flex gap-2">
+              {(
+                [
+                  ["Down", -1, ArrowDown, hud.lift !== "up"],
+                  ["Up", 1, ArrowUp, hud.lift !== "down"],
+                ] as const
+              ).map(([label, by, Icon, can]) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={!can}
+                  onClick={() => engine.ride(by)}
+                  className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg disabled:opacity-40"
+                >
+                  <Icon className="h-5 w-5" /> {label}
+                </button>
+              ))}
+            </div>
+          )}
           {(hud.canEnter || hud.driving) && mode !== "fly" && (
             <button
               type="button"

@@ -1,9 +1,30 @@
 import * as THREE from "three";
-import type { Building, Empty, Model, Shape, Spawn, TownDoc, TownObject } from "../doc/types";
+import {
+  PART_LISTS,
+  type Building,
+  type Empty,
+  type Lift,
+  type Model,
+  type Shape,
+  type Spawn,
+  type TownDoc,
+  type TownObject,
+  type V2,
+} from "../doc/types";
 import { buildTown, type TownGeometry } from "../geometry/buildTown";
-import { inMulti } from "../geometry/poly";
-import type { MeshBuilder } from "../geometry/MeshBuilder";
-import { buildingMesh } from "../geometry/buildings";
+import { boxOf, inMulti, inRing, ringDistance } from "../geometry/poly";
+import { cutBoxes, MeshBuilder } from "../geometry/MeshBuilder";
+import { storeysOf } from "../geometry/buildings";
+import { FURNITURE } from "../geometry/furniture";
+import {
+  ceilingOf,
+  floorOf,
+  innerRing,
+  partRing,
+  levelMesh,
+  facadeMesh,
+  wholeBuilding,
+} from "../geometry/interior";
 import { SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
 import { Materials, toGeometry } from "./materials";
 
@@ -17,6 +38,9 @@ export const spawnName = (name: string) =>
   name.endsWith("-spawn") ? name : `${name || "player"}-spawn`;
 export const nodeName = (o: TownObject) =>
   o.type === "spawn" ? spawnName(o.name) : o.name || o.type;
+
+/** An elevator for Walk: from its own space to the world, and its floors. */
+export type LiftSpec = { matrix: THREE.Matrix4; color: string; stops: number[] };
 
 /** Shows the town document in 3D and rebuilds only what an edit touched. */
 export class TownView {
@@ -39,15 +63,25 @@ export class TownView {
       blending: THREE.AdditiveBlending,
     }),
   );
+  /** The floor that is being modelled, instead of its building. */
+  readonly inside = new THREE.Group();
+  private open: { id: string; level: number; low: boolean } | null = null;
   /** Editor-only parts such as node markers; hidden while playing. */
   showHelpers = true;
   private doc: TownDoc | null = null;
-  private readonly buildingCache = new WeakMap<object, MeshBuilder>();
+  private readonly buildingCache = [new WeakMap<object, MeshBuilder>(), new WeakMap()];
   private readonly kits = new Map<string, THREE.BufferGeometry>();
   private readonly models = new Map<string, THREE.Object3D>();
 
   constructor() {
-    this.root.add(this.land, this.buildings, this.scenery, this.singles, this.nightLights);
+    this.root.add(
+      this.land,
+      this.buildings,
+      this.scenery,
+      this.singles,
+      this.inside,
+      this.nightLights,
+    );
     this.town = buildTown({
       nodes: {},
       edges: {},
@@ -117,10 +151,146 @@ export class TownView {
     if (force || land || old.objects !== doc.objects) this.updateObjects(doc);
   }
 
-  buildingGeometry(b: Building): MeshBuilder {
-    let m = this.buildingCache.get(b);
-    if (!m) this.buildingCache.set(b, (m = buildingMesh(b)));
+  /** With `cabs`, elevators have cabins and doors, which Walk moves by itself. */
+  buildingGeometry(b: Building, cabs = true): MeshBuilder {
+    const cache = this.buildingCache[cabs ? 1 : 0];
+    let m = cache.get(b);
+    if (!m) cache.set(b, (m = wholeBuilding(b, cabs)));
     return m;
+  }
+
+  /** Opens a building on one floor, or closes it again. */
+  setInside(open: { id: string; level: number; low: boolean } | null) {
+    this.open = open;
+    if (this.doc) this.update(this.doc, true);
+  }
+
+  /** The building that is open, unless the town is being played. */
+  private opened(doc: TownDoc): Building | null {
+    const { open } = this;
+    const o = open && this.showHelpers && doc.objects.find((k) => k.id === open.id);
+    return o && o.type === "building" ? o : null;
+  }
+
+  private updateInside(b: Building | null) {
+    clear(this.inside);
+    if (!b || !this.open) return;
+    const { level, low } = this.open;
+    placeObject(this.inside, b, this.groundAt(b.x, b.z));
+    const add = (m: MeshBuilder, data: object) => {
+      for (const [key, part] of m.parts) {
+        const mesh = new THREE.Mesh(toGeometry(part), this.materials.get(key));
+        mesh.castShadow = key !== "glass";
+        mesh.receiveShadow = true;
+        Object.assign(mesh.userData, data);
+        this.inside.add(mesh);
+      }
+    };
+    const s = storeysOf(b)[level];
+    if (!s) return;
+    // The building's outside up to this floor, and the floor below through the stairwells.
+    const above = { x: 0, z: 0, ry: 0, hx: 1e3, hz: 1e3, y0: s.y - 0.02, y1: 1e4 };
+    add(cutBoxes(facadeMesh(b), [above]), {});
+    if (level > 0) {
+      const below = levelMesh(b, level - 1, { tops: false, low: false });
+      add(below.shell, {});
+      for (const p of below.parts) add(p.mesh, {});
+    }
+    const now = levelMesh(b, level, { tops: true, low });
+    add(now.shell, { wall: true });
+    for (const p of now.parts) add(p.mesh, { part: p.id });
+  }
+
+  /** What is under a ray in the open floor, in the building's own space. */
+  pickInside(
+    ray: THREE.Raycaster,
+  ): { part?: string; point: THREE.Vector3; upright: boolean } | null {
+    this.inside.updateMatrixWorld();
+    for (const hit of ray.intersectObjects(this.inside.children, false)) {
+      const { part, wall } = hit.object.userData as { part?: string; wall?: boolean };
+      if (!part && !wall) continue;
+      return {
+        part,
+        point: this.inside.worldToLocal(hit.point.clone()),
+        upright: !!wall && Math.abs(hit.face!.normal.y) < 0.3,
+      };
+    }
+    return null;
+  }
+
+  /** The elevators of all buildings, for Walk. */
+  lifts(): LiftSpec[] {
+    return (this.doc?.objects ?? []).flatMap((b) => {
+      if (b.type !== "building" || !b.interior?.lifts.length) return [];
+      const storeys = storeysOf(b);
+      const node = new THREE.Object3D();
+      placeObject(node, b, this.groundAt(b.x, b.z));
+      node.updateMatrix();
+      return b.interior.lifts.map((l) => ({
+        matrix: new THREE.Matrix4()
+          .makeRotationY(l.ry)
+          .setPosition(l.x, 0, l.z)
+          .premultiply(node.matrix),
+        color: l.color,
+        stops: storeys.slice(l.from, l.to + 1).map((s) => floorOf(s)),
+      }));
+    });
+  }
+
+  /** Where the lamps inside the buildings shine from, for Walk. */
+  lamps(): THREE.Vector3[] {
+    return (this.doc?.objects ?? []).flatMap((b) => {
+      if (b.type !== "building" || !b.interior) return [];
+      const storeys = storeysOf(b);
+      const node = new THREE.Object3D();
+      placeObject(node, b, this.groundAt(b.x, b.z));
+      node.updateMatrix();
+      return b.interior.items.flatMap((o) => {
+        const def = FURNITURE[o.kind];
+        const s = storeys[o.level];
+        if (!s || def?.light === undefined) return [];
+        const y = (def.hangs ? ceilingOf(s) : floorOf(s)) + o.y + def.light;
+        return [new THREE.Vector3(o.x, y, o.z).applyMatrix4(node.matrix)];
+      });
+    });
+  }
+
+  /** Where to start walking inside a building: on a free spot of its floor near a point. */
+  startInside(id: string, level: number, near: THREE.Vector3): THREE.Vector3 | null {
+    const b = this.doc?.objects.find((k) => k.id === id);
+    if (b?.type !== "building") return null;
+    const s = storeysOf(b)[level];
+    if (!s) return null;
+    const node = new THREE.Object3D();
+    placeObject(node, b, this.groundAt(b.x, b.z));
+    node.updateMatrix();
+    const p = near.clone().applyMatrix4(node.matrix.clone().invert());
+    const busy = b.interior
+      ? PART_LISTS.filter((l) => l !== "rooms" && l !== "posters").flatMap((list) =>
+          b
+            .interior![list].filter((o) =>
+              list === "lifts"
+                ? level >= (o as Lift).from && level <= (o as Lift).to
+                : (o as { level: number }).level === level ||
+                  (list === "stairs" && (o as { level: number }).level === level - 1),
+            )
+            .map((o) => partRing(b, list, o)),
+        )
+      : [];
+    const room = innerRing(s);
+    let best: V2 | null = null;
+    let d = Infinity;
+    const box = boxOf(room);
+    for (let x = box.x0; x <= box.x1; x += 0.5)
+      for (let z = box.z0; z <= box.z1; z += 0.5) {
+        const q: V2 = [x, z];
+        const k = Math.hypot(x - p.x, z - p.z);
+        if (k >= d || !inRing(q, room) || ringDistance(q, room) < 0.5) continue;
+        if (busy.some((r) => inRing(q, r) || ringDistance(q, r) < 0.45)) continue;
+        d = k;
+        best = q;
+      }
+    return best && new THREE.Vector3(best[0], floorOf(s), best[1]).applyMatrix4(node.matrix);
   }
 
   kit(kind: string) {
@@ -141,11 +311,15 @@ export class TownView {
     const probe = new THREE.Object3D();
     const v = new THREE.Vector3();
     const lamps: number[] = [];
+    const opened = this.opened(doc);
+    this.updateInside(opened);
     for (const o of doc.objects) {
       placeObject(probe, o, this.groundAt(o.x, o.z));
       probe.updateMatrix();
       if (o.type === "building") {
-        for (const [key, part] of this.buildingGeometry(o).parts) {
+        // While one is open, the others would only be in the way.
+        if (opened) continue;
+        for (const [key, part] of this.buildingGeometry(o, this.showHelpers).parts) {
           let m = merged.get(key);
           if (!m) merged.set(key, (m = { positions: [], uvs: [], colors: [], owners: [] }));
           for (let i = 0; i < part.positions.length; i += 3) {
@@ -174,8 +348,10 @@ export class TownView {
     }
     for (const [key, m] of merged) {
       const mesh = new THREE.Mesh(toGeometry(m), this.materials.get(key));
+      mesh.name = key;
       mesh.userData.owners = m.owners;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = key !== "glass";
+      mesh.receiveShadow = true;
       this.buildings.add(mesh);
     }
     for (const [kind, k] of kinds) {
@@ -245,7 +421,8 @@ export class TownView {
   solids(): THREE.Object3D[] {
     return [
       ...this.land.children.filter((m) => m.name !== "town-water" && m.name !== "town-lamp"),
-      ...this.buildings.children,
+      // Doors stand ajar, and you walk through them.
+      ...this.buildings.children.filter((m) => m.name !== "door"),
       ...this.scenery.children.filter((m) => SCENERY[m.userData.kind]?.solid),
       ...this.singles.children,
     ];

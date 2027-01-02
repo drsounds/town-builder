@@ -2,8 +2,15 @@ import {
   BUILDING_FORMS,
   BUILDING_STYLES,
   emptyTown,
+  FLOORINGS,
+  OPENING_KINDS,
+  POSTER_DESIGNS,
+  STAIR_KINDS,
+  WALLPAPERS,
   ROAD_TYPES,
   ROOF_TYPES,
+  type Finish,
+  type Interior,
   type PropValue,
   type RoadEdge,
   type RoadNode,
@@ -48,6 +55,89 @@ const props = (v: unknown) => {
   return out;
 };
 
+const readFinish = (f: Loose): Finish => ({
+  floor: oneOf(f.floor, FLOORINGS, "concrete"),
+  floorColor: color(f.floorColor, "#c9c5bc"),
+  paper: oneOf(f.paper, WALLPAPERS, "plain"),
+  paperColor: color(f.paperColor, "#ece7dc"),
+});
+
+const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const readInterior = (raw: Loose): Interior => {
+  const level = (v: unknown, fallback = 0) => Math.round(num(v, fallback, 0, 80));
+  const parts = <T>(v: unknown, read: (o: Loose, id: string) => T | null): T[] =>
+    list(v)
+      .map((o) => {
+        const id = ident(o.id);
+        return id ? read(o, id) : null;
+      })
+      .filter((o) => o !== null);
+  const spot = (o: Loose) => ({ x: num(o.x), z: num(o.z), ry: num(o.ry) });
+  const base: Interior["base"] = {};
+  if (isObject(raw.base))
+    for (const [k, f] of Object.entries(raw.base))
+      if (/^\d{1,2}$/.test(k) && isObject(f)) base[k] = readFinish(f);
+  return {
+    base,
+    rooms: parts(raw.rooms, (o, id) => {
+      const p = points(o.points);
+      return p.length > 2 ? { id, level: level(o.level), points: p, ...readFinish(o) } : null;
+    }),
+    walls: parts(raw.walls, (o, id) => {
+      const p = points(o.points);
+      return p.length > 1 ? { id, level: level(o.level), points: p.slice(0, 2) } : null;
+    }),
+    openings: parts(raw.openings, (o, id) => ({
+      id,
+      level: level(o.level),
+      ...spot(o),
+      kind: oneOf(o.kind, OPENING_KINDS, "door"),
+      width: num(o.width, 1, 0.5, 12),
+      color: color(o.color, "#f2efe6"),
+    })),
+    stairs: parts(raw.stairs, (o, id) => ({
+      id,
+      level: level(o.level),
+      ...spot(o),
+      kind: oneOf(o.kind, STAIR_KINDS, "straight"),
+      color: color(o.color, "#a87b4f"),
+    })),
+    lifts: parts(raw.lifts, (o, id) => {
+      const from = level(o.from);
+      return {
+        id,
+        from,
+        to: Math.max(from, level(o.to, 1)),
+        ...spot(o),
+        color: color(o.color, "#b98a54"),
+      };
+    }),
+    items: parts(raw.items, (o, id) => ({
+      id,
+      level: level(o.level),
+      kind: text(o.kind, "chair"),
+      ...spot(o),
+      y: num(o.y, 0, -20, 20),
+      color: color(o.color, "#9a6a3c"),
+    })),
+    posters: parts(raw.posters, (o, id) => ({
+      id,
+      level: level(o.level),
+      ...spot(o),
+      y: num(o.y, 1.6, -5, 20),
+      w: num(o.w, 0.7, 0.1, 20),
+      h: num(o.h, 1, 0.1, 20),
+      design: oneOf(o.design, POSTER_DESIGNS, "text"),
+      text: text(o.text),
+      color: color(o.color, "#2c5b93"),
+      ink: color(o.ink, "#ffffff"),
+      ...(typeof o.image === "string" && o.image.length < 300_000 && IMAGE.test(o.image)
+        ? { image: o.image }
+        : {}),
+    })),
+  };
+};
+
 const readObject = (o: Loose): TownObject | null => {
   const id = ident(o.id);
   if (!id) return null;
@@ -82,6 +172,7 @@ const readObject = (o: Loose): TownObject | null => {
         roofColor: color(o.roofColor, "#6a5a50"),
         accent: color(o.accent, "#35e0ff"),
         footprint,
+        ...(isObject(o.interior) ? { interior: readInterior(o.interior) } : {}),
       };
     }
     case "scenery":

@@ -16,6 +16,8 @@ export class CameraRig {
     tilt: 0.85,
     target: new THREE.Vector3(),
   };
+  /** How close the camera may come. */
+  nearest = 8;
   private first = true;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
@@ -38,7 +40,7 @@ export class CameraRig {
 
   zoom(factor: number, towards?: THREE.Vector3 | null) {
     const before = this.distance;
-    this.distance = THREE.MathUtils.clamp(this.distance * factor, 8, 900);
+    this.distance = THREE.MathUtils.clamp(this.distance * factor, this.nearest, 900);
     if (towards) {
       const k = 1 - this.distance / before;
       this.target.x += (towards.x - this.target.x) * k;

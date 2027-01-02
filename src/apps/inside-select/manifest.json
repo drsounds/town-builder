@@ -1,0 +1,11 @@
+{
+  "id": "inside-select",
+  "name": "Select",
+  "version": "1.0.0",
+  "description": "Picks, moves, turns and edits what is inside the building.",
+  "kind": "tool",
+  "action": "Move things",
+  "scope": "inside",
+  "order": 210,
+  "shortcut": "Digit1"
+}

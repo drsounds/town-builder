@@ -119,6 +119,8 @@ export type Selection =
   | { kind: "walk"; id: string }
   | { kind: "water"; id: string }
   | { kind: "jetty"; id: string }
+  /** A part of the building that is being modelled inside. */
+  | { kind: "inside"; id: string }
   | null;
 
 export type PlayMode = "build" | "walk" | "drive" | "fly";
@@ -135,6 +137,10 @@ export type Ui = {
   mode: PlayMode;
   selection: Selection;
   panel: "town" | "view" | null;
+  /** The building that is being modelled inside, and the floor that shows. */
+  inside: { id: string; level: number } | null;
+  /** Cuts the walls down while modelling inside. */
+  lowWalls: boolean;
   /** Height above the ground that streets are drawn at. */
   level: number;
   grid: number;
@@ -167,6 +173,8 @@ export const ui = new Store<Ui>({
   mode: "build",
   selection: null,
   panel: null,
+  inside: null,
+  lowWalls: false,
   level: 0,
   grid: 4,
   snap: true,
@@ -193,3 +201,13 @@ export const isDrawing = (u: Ui) => u.armed !== "off" || u.shift;
 
 let toastId = 0;
 export const toast = (text: string) => ui.patch({ toast: { text, id: ++toastId } });
+
+/** Starts modelling inside a building. */
+export const goInside = (id: string, level = 0) =>
+  ui.patch({ inside: { id, level }, tool: "inside-select", selection: null, panel: null });
+/** Back to the town, with the building picked. */
+export const leaveInside = () => {
+  const { inside } = ui.get();
+  if (inside)
+    ui.patch({ inside: null, tool: "select", selection: { kind: "object", id: inside.id } });
+};

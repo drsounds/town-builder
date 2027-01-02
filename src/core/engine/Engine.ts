@@ -3,13 +3,24 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import type { AppRegistry } from "../apps/registry";
 import type { Tool, ToolPointer } from "../apps/types";
 import { PlaySession } from "../play/PlayMode";
-import { isDrawing, toast, town, ui, type PlayMode, type Selection } from "../store";
+import {
+  isDrawing,
+  leaveInside,
+  toast,
+  town,
+  ui,
+  type PlayMode,
+  type Selection,
+  type Ui,
+} from "../store";
 import type { TownDoc, V2 } from "../doc/types";
 import { CameraRig } from "./CameraRig";
 import { Overlay } from "./Overlay";
 import { pickAt } from "./selection";
 import { Sky } from "./Sky";
 import { snapPoint, type Snap, type SnapTo } from "./Snapper";
+import { InsideSpace } from "./Inside";
+import { storeysOf } from "../geometry/buildings";
 import { TownView } from "./TownView";
 
 type Finger = { x: number; y: number; id: number };
@@ -116,7 +127,69 @@ export class Engine {
     underground: false,
     retro: false,
     shadows: true,
+    inside: null as Ui["inside"],
+    lowWalls: false,
   };
+  private floorSpace: InsideSpace | null = null;
+
+  /** The floor that is being modelled, if any. */
+  get inside(): InsideSpace | null {
+    const { inside, mode } = ui.get();
+    if (!inside || mode !== "build") return null;
+    const b = town.get().objects.find((o) => o.id === inside.id);
+    if (b?.type !== "building" || !storeysOf(b)[inside.level]) return null;
+    const old = this.floorSpace;
+    if (old?.b === b && old.level === inside.level) return old;
+    return (this.floorSpace = new InsideSpace(this.view, b, inside.level));
+  }
+
+  /** Opens and closes buildings, and moves the camera to the floor that shows. */
+  private syncInside(now: Ui): boolean {
+    const s = this.state;
+    if (now.inside) {
+      // The building may be gone or lower after an undo.
+      const { id, level } = now.inside;
+      const b = town.get().objects.find((o) => o.id === id);
+      const floors = b?.type === "building" ? storeysOf(b).length : 0;
+      const fixed = floors ? { id, level: Math.min(level, floors - 1) } : null;
+      if (fixed?.level !== level) {
+        // That runs this again with the right state.
+        ui.patch({ inside: fixed, selection: null, ...(fixed ? {} : { tool: "select" }) });
+        return true;
+      }
+    }
+    if (now.inside === s.inside && now.lowWalls === s.lowWalls) return false;
+    const was = s.inside;
+    s.inside = now.inside;
+    s.lowWalls = now.lowWalls;
+    this.view.setInside(now.inside && { ...now.inside, low: now.lowWalls });
+    this.rig.nearest = now.inside ? 2.5 : 8;
+    const space = this.inside;
+    if (space) {
+      this.rig.target.y = space.world([0, 0])[1];
+      if (was?.id !== now.inside?.id) {
+        const box = new THREE.Box3().setFromPoints(
+          space.storey.ring.map((p) => new THREE.Vector3(...space.world(p))),
+        );
+        box.getCenter(this.rig.target);
+        const size = box.getSize(new THREE.Vector3());
+        if (!was) this.outside = { d: this.rig.distance, tilt: this.rig.tilt };
+        const aspect = Math.min(1, this.camera.aspect);
+        this.rig.distance = THREE.MathUtils.clamp(
+          (Math.hypot(size.x, size.z) * 1.35) / aspect,
+          9,
+          200,
+        );
+        this.rig.tilt = 0.75;
+      }
+    } else if (was && !now.inside) {
+      this.rig.target.y = 0;
+      this.rig.distance = Math.max(this.rig.distance, Math.min(this.outside.d, 160));
+      this.rig.tilt = this.outside.tilt;
+    }
+    return false;
+  }
+  private outside = { d: 130, tilt: 0.85 };
 
   private sync = () => {
     const doc = town.get();
@@ -133,6 +206,7 @@ export class Engine {
         this.play?.setTraffic(doc.settings.traffic);
       }
     }
+    if (this.syncInside(now)) return;
     const s = this.state;
     if (now.retro !== s.retro || now.shadows !== s.shadows) {
       s.retro = now.retro;
@@ -213,14 +287,17 @@ export class Engine {
       this.overlay.root.visible = true;
       this.camera.fov = 50;
       if (at) {
-        this.rig.target.set(at.x, 0, at.z);
+        this.rig.target.set(at.x, this.inside?.world([0, 0])[1] ?? 0, at.z);
         this.rig.distance = Math.min(this.buildCamera?.d ?? 120, 120);
+        // After a walk in town, look at the open building again.
+        if (this.inside && this.buildCamera) this.rig.target.copy(this.buildCamera.p);
       }
       this.rig.jump();
       this.active?.activate?.();
     } else if (this.play) {
       this.play.setMode(mode);
     } else {
+      const { inside } = ui.get();
       this.active?.deactivate?.();
       this.gizmo.detach();
       ui.patch({ selection: null });
@@ -229,13 +306,19 @@ export class Engine {
       this.view.update(town.get(), true);
       this.overlay.root.visible = false;
       this.camera.fov = 62;
-      this.play = new PlaySession(this.scene, this.camera, this.view, mode, this.rig.target);
+      // From inside a building, a walk starts on that floor.
+      const start =
+        inside && mode === "walk"
+          ? this.view.startInside(inside.id, inside.level, this.rig.target)
+          : null;
+      this.play = new PlaySession(this.scene, this.camera, this.view, mode, this.rig.target, start);
     }
     void was;
     this.camera.updateProjectionMatrix();
   }
 
   useCar = () => this.play?.useCar();
+  ride = (by: 1 | -1) => this.play?.ride(by);
 
   /** Moves the build camera to show the whole town. */
   frameTown() {
@@ -311,6 +394,7 @@ export class Engine {
 
   private ground(x: number, y: number): THREE.Vector3 {
     const ray = this.aim(x, y);
+    if (this.inside) return this.inside.onFloor(ray.ray) ?? this.rig.target.clone();
     const hit = ray.intersectObjects(
       this.view.land.children.filter((m) => m.name !== "town-bed"),
       false,
@@ -455,9 +539,21 @@ export class Engine {
 
   /** A tap while drags move the view picks what is under it, whichever tool was on. */
   private tapped(e: PointerEvent) {
+    const { inside } = this;
+    if (inside) {
+      const id = inside.pick(this.pointer(e).ray);
+      if (id)
+        return ui.patch({ tool: "inside-select", selection: { kind: "inside", id }, panel: null });
+      if (ui.get().selection || ui.get().tool === "inside-select")
+        return ui.patch({ selection: null });
+      return this.remind();
+    }
     const selection = pickAt(this, this.pointer(e));
     if (selection) return ui.patch({ tool: "select", selection, panel: null });
     if (ui.get().selection || ui.get().tool === "select") return ui.patch({ selection: null });
+    this.remind();
+  }
+  private remind() {
     const action = this.registry.get(ui.get().tool)?.manifest.action;
     if (action) toast(`Press “${action}” first.`);
   }
@@ -507,7 +603,13 @@ export class Engine {
     else if (e.code === "KeyF" && !mod && !e.repeat)
       ui.patch({ armed: ui.get().armed === "off" ? "once" : "off" });
     else if (e.code === "Escape" && ui.get().armed !== "off") ui.patch({ armed: "off" });
-    else if (!mod) {
+    else if (e.code === "Escape" && ui.get().inside) leaveInside();
+    else if (this.inside && /^Page(Up|Down)$/.test(e.code)) {
+      const { id, level } = ui.get().inside!;
+      const to = level + (e.code === "PageUp" ? 1 : -1);
+      if (to >= 0 && to < storeysOf(this.inside.b).length)
+        ui.patch({ inside: { id, level: to }, selection: null });
+    } else if (!mod) {
       const step = 30;
       const h = this.container.clientHeight;
       const pan: Record<string, [number, number]> = {

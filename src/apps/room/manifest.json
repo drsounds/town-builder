@@ -1,0 +1,11 @@
+{
+  "id": "room",
+  "name": "Room",
+  "version": "1.0.0",
+  "description": "Draws rooms and walls inside a building.",
+  "kind": "tool",
+  "action": "Draw room",
+  "scope": "inside",
+  "order": 220,
+  "shortcut": "Digit2"
+}

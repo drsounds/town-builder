@@ -15,7 +15,7 @@ export const rgb = (hex: string): P3 => {
 // ---------- scenery ----------
 
 /** Coloured low-poly kit: boxes and cones with the colour in the vertices. */
-class Kit {
+export class Kit {
   readonly m = new MeshBuilder();
   box(hex: string, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) {
     const tmp = new MeshBuilder();
