@@ -16,6 +16,7 @@ import {
   wholeBuilding,
 } from "../geometry/interior";
 import { Lift } from "./Lift";
+import type { LiftWreck } from "./LiftWreck";
 import { Player, type FirstPerson } from "./Player";
 import { World } from "./World";
 
@@ -188,6 +189,79 @@ test("an elevator takes its rider along, and its doors don't shut on anyone", ()
   expect(most).toBeGreaterThan(0.2);
   expect(most).toBeLessThan(0.5);
   expect(lift.holds(player.position)).toBe(true);
+});
+
+const tower = (at: V2 = [0, 0]) => {
+  const b = { ...house(), floors: 8 };
+  addPart(b.interior!, "lifts", { from: 0, to: 7, x: 0, z: 0, ry: 0, color: "#aa8855" });
+  const seen: string[] = [];
+  const all = visit(b, at, 0.1);
+  const [lift] = all.world.lifts;
+  lift.onEvent = (event) => void seen.push(event);
+  return { ...all, lift, seen };
+};
+
+test("an elevator gets stuck between floors, holds its rider, and runs again", () => {
+  const { lift, player, go, stops, seen } = tower();
+  lift.jam();
+  lift.goTo(5);
+  go([0, 0], 5);
+  expect(lift.state).toBe("stuck");
+  expect(lift.y).toBeGreaterThan(stops[0] + 0.5);
+  expect(lift.y).toBeLessThan(stops[1] - 0.5);
+  const { y } = lift;
+  lift.goTo(3);
+  go([4, 0], 3);
+  expect(lift.y).toBe(y);
+  expect(lift.holds(player.position)).toBe(true);
+  lift.reset();
+  lift.goTo(3);
+  go([0, 0], 8);
+  expect(player.position.y).toBeCloseTo(stops[3], 1);
+  // On its way it stops where it is.
+  lift.goTo(6);
+  go([0, 0], 2.5);
+  lift.jam();
+  go([0, 0], 0.1);
+  expect(seen).toEqual(["jam", "restart", "jam"]);
+  expect(lift.y).toBeLessThan(stops[6]);
+});
+
+test("a plunge from the ground goes up first, shatters the cabin, and a reset restores it", () => {
+  const { lift, player, world, go, stops, seen } = tower();
+  lift.plunge();
+  let [most, apart] = [0, 0];
+  for (let i = 0; i < 60 * 25 && lift.state !== "wreck"; i++) {
+    go([0, 0], 1 / 60, looking());
+    most = Math.max(most, lift.y);
+    apart = Math.max(apart, Math.abs(player.position.y - lift.y));
+  }
+  expect(seen).toEqual(["snap", "crash"]);
+  expect(most).toBeGreaterThan(stops[6]);
+  // The rider falls with the cabin.
+  expect(apart).toBeLessThan(0.3);
+  expect(lift.y).toBe(stops[0]);
+  // Out over the pieces, which lie still on the floor by then.
+  go([4, 0], 4);
+  expect(player.position.x).toBeGreaterThan(3);
+  expect(player.position.y).toBeCloseTo(stops[0], 1);
+  const wreck = (lift as unknown as { wreck: LiftWreck }).wreck;
+  expect(wreck.height).toBeLessThan(1);
+  lift.goTo(3);
+  go([1.5, 0], 2);
+  expect(lift.y).toBe(stops[0]);
+  expect(world.brokenLiftBy(player.position)).toBe(lift);
+  lift.reset();
+  go([0, 0], 3);
+  expect(lift.state).toBe("ok");
+  expect(world.brokenLiftBy(player.position)).toBeUndefined();
+  lift.goTo(2);
+  go([0, 0], 8);
+  expect(player.position.y).toBeCloseTo(stops[2], 1);
+  // From up here the cable breaks at once.
+  lift.plunge();
+  go([0, 0], 4);
+  expect(lift.state).toBe("wreck");
 });
 
 test("elevators turn their doors away from walls, also in saved towns", () => {

@@ -62,7 +62,7 @@ A `Building` can hold an `interior`: one level per floor, with walls, openings, 
 - `furniture.ts` is the catalogue of furniture.
 - `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.
 - Apps with `"scope": "inside"` in their manifest take the toolbar's place while `ui.inside` is set. Shortcuts only have to be unique within a scope.
-- `play/Lift.ts` runs the elevators in Walk and FPS, and `liftTurn` in `interior.ts` keeps their doors clear of walls.
+- `play/Lift.ts` runs the elevators in Walk and FPS, and `liftTurn` in `interior.ts` keeps their doors clear of walls. `Lift.state` says whether it is stuck, falling or wrecked, and `onEvent` tells `PlaySession` when that changes. `geometry/liftWreck.ts` tears the cabin into pieces, and `play/LiftWreck.ts` throws them about and puts them back. A change to `cabMesh` should be made in `cabShards` too.
 
 ## First person
 
