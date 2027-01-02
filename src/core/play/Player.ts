@@ -4,10 +4,13 @@ import type { Materials } from "../engine/materials";
 import { toGeometry } from "../engine/materials";
 import type { Vehicle } from "./Vehicle";
 import { CAR_HALF } from "./Vehicle";
+import type { Ladder } from "../geometry/jetty";
 import type { World } from "./World";
 
 const RADIUS = 0.38;
 const STEP = 0.55;
+/** Meters per second up a ladder. */
+const CLIMB = 1.7;
 
 /** The pedestrian. */
 export class Player {
@@ -69,6 +72,9 @@ export class Player {
     if (wish > 0.05) {
       const turn = -Math.atan2(dz, dx) - this.yaw;
       this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
+      const { x, y, z } = this.position;
+      const ladder = world.ladderAt(x, y, z, dx, dz);
+      if (ladder) return this.climb(ladder, dt);
       this.walk((dx / wish) * speed * dt, (dz / wish) * speed * dt, world);
     }
     for (const c of cars) this.avoid(c);
@@ -78,7 +84,12 @@ export class Player {
     if (jump && (this.grounded || swim)) {
       this.vy = swim ? 6.2 : 5.4;
       this.grounded = false;
-    } else if (this.grounded && this.position.y - y < STEP) {
+    } else if (
+      this.grounded &&
+      this.position.y - y < STEP &&
+      // Walking down into deep water ends in swimming, not on the bed.
+      !(swim && y < water.y - 1.2)
+    ) {
       this.position.y += (y - this.position.y) * (1 - Math.exp(-dt * 20));
       this.vy = 0;
     } else {
@@ -100,6 +111,20 @@ export class Player {
     else if (this.grounded && !swim) this.safe.copy(this.position);
     this.stride += this.pace * dt * 2.1;
     this.sync(Math.min(1, this.pace / 5));
+  }
+
+  /** Up along the ladder, then over the edge onto the deck. */
+  private climb({ p, out, top }: Ladder, dt: number) {
+    this.vy = 0;
+    this.grounded = false;
+    const over = this.position.y >= top;
+    const away = over ? -0.5 : 0.4;
+    const pull = 1 - Math.exp(-dt * (over ? 6 : 10));
+    this.position.x += (p[0] + out[0] * away - this.position.x) * pull;
+    this.position.z += (p[1] + out[1] * away - this.position.z) * pull;
+    this.position.y = Math.min(top, this.position.y + CLIMB * dt);
+    this.stride += CLIMB * dt * 3;
+    this.sync(0.6);
   }
 
   private walk(mx: number, mz: number, world: World) {

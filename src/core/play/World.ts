@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
 import { inMulti } from "../geometry/poly";
 import type { WaterBody } from "../geometry/buildTown";
+import type { Ladder } from "../geometry/jetty";
 import type { TownView } from "../engine/TownView";
 
 export type Hit = { y: number; normal: THREE.Vector3; distance: number; point: THREE.Vector3 };
@@ -13,9 +14,11 @@ export class World {
   private readonly bvh: MeshBVH | null;
   private readonly ray = new THREE.Ray();
   readonly waters: WaterBody[];
+  private readonly ladders: Ladder[];
 
   constructor(view: TownView) {
     this.waters = view.town.waters;
+    this.ladders = view.town.ladders;
     const out: number[] = [];
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
@@ -74,6 +77,22 @@ export class World {
         z < w.box.z1 &&
         inMulti([x, z], w.poly),
     );
+  }
+
+  /** The ladder someone at (x, y, z) who heads for (dx, dz) would climb. */
+  ladderAt(x: number, y: number, z: number, dx: number, dz: number): Ladder | undefined {
+    return this.ladders.find(({ p, out, bottom, top }) => {
+      const away = (x - p[0]) * out[0] + (z - p[1]) * out[1];
+      const aside = (z - p[1]) * out[0] - (x - p[0]) * out[1];
+      return (
+        dx * out[0] + dz * out[1] < -0.3 * Math.hypot(dx, dz) &&
+        Math.abs(aside) < 0.7 &&
+        away < 1 &&
+        away > -0.2 &&
+        y > bottom - 1 &&
+        y < top + 0.02
+      );
+    });
   }
 
   dispose() {

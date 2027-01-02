@@ -139,6 +139,7 @@ const PAINTS: Record<string, [number, number, Paint]> = {
   ],
   curb: [32, 32, speckled("#d0ccc2", 0.08, 60)],
   concrete: [64, 64, speckled("#a8a59d", 0.1, 400, 3)],
+  rail: [32, 32, speckled("#c3cbce", 0.06, 60)],
   steel: [32, 32, speckled("#a5483a", 0.08, 60)],
   grass: [
     128,

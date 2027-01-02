@@ -1,6 +1,7 @@
 import { Copy, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { BuildingFields } from "@/apps/building/BuildingFields";
+import { JettyFields } from "@/apps/jetty/JettyFields";
 import { SHAPE_COLORS } from "@/apps/nodes/NodesPanel";
 import { duplicate } from "@/apps/select/SelectTool";
 import { gizmoMode } from "@/apps/select/settings";
@@ -37,6 +38,7 @@ const KINDS = {
   edge: "Street",
   walk: "Path",
   water: "Water",
+  jetty: "Jetty",
 };
 const DEG = 180 / Math.PI;
 
@@ -333,10 +335,12 @@ export const Inspector = ({ className }: { className?: string }) => {
   const o = s.kind === "object" ? doc.objects.find((k) => k.id === s.id) : undefined;
   const walk = s.kind === "walk" ? doc.walks.find((k) => k.id === s.id) : undefined;
   const water = s.kind === "water" ? doc.waters.find((k) => k.id === s.id) : undefined;
+  const jetty = s.kind === "jetty" ? doc.jetties.find((k) => k.id === s.id) : undefined;
   const there =
     o ??
     walk ??
     water ??
+    jetty ??
     (s.kind === "node" ? doc.nodes[s.id] : s.kind === "edge" ? doc.edges[s.id] : undefined);
   if (!there) return null;
   return (
@@ -378,6 +382,22 @@ export const Inspector = ({ className }: { className?: string }) => {
             />
           </Row>
         </>
+      )}
+      {jetty && (
+        <JettyFields
+          value={jetty}
+          onStart={town.beginStroke}
+          onEnd={town.endStroke}
+          onChange={(part) =>
+            town.edit(
+              (d) =>
+                void Object.assign(
+                  d.jetties.find((k) => k.id === s.id)!,
+                  part,
+                ),
+            )
+          }
+        />
       )}
       {water && (
         <>

@@ -13,6 +13,7 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 | Bridge   | Bridges that climb over water and streets                                                                     |
 | Land     | In a town that starts as open water: draws the land, or turns it back into water                              |
 | Water    | Rivers, ponds and basins. Streets and paths across them become bridges                                        |
+| Jetty    | Bathing jetties with ladders and stairs down into the water                                                   |
 | Path     | Footpaths over grass                                                                                          |
 | Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings               |
 | Building | Buildings from their outline, six styles                                                                      |
@@ -25,7 +26,7 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 
-**Testing the town:** Walk, Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
+**Testing the town:** Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
 ## Controls
 

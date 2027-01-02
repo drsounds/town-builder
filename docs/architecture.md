@@ -44,6 +44,8 @@ Streets are a graph of nodes and edges. A node has the height of its asphalt (`y
 2. `ground.ts` triangulates each enclosure and the land outside from the heights along its border, with sculpted terrain points in between, so the ground follows sloped streets exactly.
 3. `buildTown.ts` adds streets, bridges, tunnels, banks, water and paths. Water and cuttings are cut out of the ground.
 
+4. `jetty.ts` adds the bathing jetties on top. Their decks (`decks`) carry objects, and their `ladders` tell the walker where to climb.
+
 It is pure, so the tests run without a browser.
 
 ## Conventions

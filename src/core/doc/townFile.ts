@@ -158,6 +158,16 @@ export const readTown = (raw: unknown): { doc: TownDoc; assets: Record<string, s
       drop: num(w.drop, 0.6, 0.1, 30),
     }))
     .filter((w) => w.points.length > 1);
+  doc.jetties = withId(raw.jetties)
+    .map((j) => ({
+      id: j.id as string,
+      points: points(j.points),
+      width: num(j.width, 2.4, 1, 12),
+      height: num(j.height, 0.6, 0.2, 3),
+      ladders: Math.round(num(j.ladders, 2, 0, 12)),
+      stairs: oneOf(j.stairs, ["none", "end", "left", "right"], "none"),
+    }))
+    .filter((j) => j.points.length > 1);
   if (Array.isArray(raw.land))
     doc.land = raw.land
       .filter(Array.isArray)

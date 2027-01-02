@@ -54,6 +54,7 @@ export class TownView {
       fills: [],
       walks: [],
       waters: [],
+      jetties: [],
       objects: [],
     } as unknown as TownDoc);
     const dot = document.createElement("canvas");
@@ -69,9 +70,11 @@ export class TownView {
     this.nightLights.frustumCulled = false;
   }
 
-  /** What an object stands on at (x, z): street, ground or the water's surface. */
+  /** What an object stands on at (x, z): jetty, street, ground or the water's surface. */
   groundAt = (x: number, z: number) => {
-    const { surface, ground, waters } = this.town;
+    const { surface, ground, waters, decks } = this.town;
+    const deck = decks.at(x, z);
+    if (deck !== null) return deck;
     const y = surface.at(x, z);
     if (waters.length && (y === null || ground.at(x, z) !== null)) {
       const w = waters.find(
@@ -95,7 +98,7 @@ export class TownView {
     this.doc = doc;
     const land =
       !old ||
-      (["nodes", "edges", "terrain", "fills", "walks", "waters", "land"] as const).some(
+      (["nodes", "edges", "terrain", "fills", "walks", "waters", "jetties", "land"] as const).some(
         (k) => old[k] !== doc[k],
       );
     if (land) {

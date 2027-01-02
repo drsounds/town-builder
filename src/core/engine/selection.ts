@@ -40,6 +40,10 @@ export const pickAt = (engine: Engine, p: ToolPointer, withNodes = true): Select
     }
   }
   if (edge) return { kind: "edge", id: edge };
+  const jetty = doc.jetties.find((j) =>
+    j.points.some((q, i) => i > 0 && project(at, j.points[i - 1], q).d < j.width / 2 + 0.3),
+  );
+  if (jetty) return { kind: "jetty", id: jetty.id };
   const walk = doc.walks.find((w) =>
     w.points.some((q, i) => i > 0 && project(at, w.points[i - 1], q).d < w.width / 2 + 0.3),
   );
@@ -103,8 +107,9 @@ export const highlight = (engine: Engine, s: Selection, color = "#ffd23f") => {
       for (const n of [a, b]) o.handle([n.x, n.y + 0.4, n.z], "#4fd1ff");
       return;
     }
+    case "jetty":
     case "walk": {
-      const w = doc.walks.find((k) => k.id === s.id);
+      const w = (s.kind === "walk" ? doc.walks : doc.jetties).find((k) => k.id === s.id);
       if (w)
         o.ribbon(
           w.points.map((p): P3 => [p[0], y(...p) + 0.2, p[1]]),
