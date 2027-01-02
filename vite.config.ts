@@ -23,5 +23,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { tsconfigPaths: true },
   server: { port: 8080 },
-  build: { chunkSizeWarningLimit: 2000 },
+  build: {
+    chunkSizeWarningLimit: 2000,
+    // Sounds are fetched, and some pages don't allow that for files written into the code.
+    assetsInlineLimit: (file) => (file.endsWith(".mp3") ? false : undefined),
+  },
 });

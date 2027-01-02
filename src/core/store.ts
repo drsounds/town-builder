@@ -163,6 +163,9 @@ export type Ui = {
   underground: boolean;
   retro: boolean;
   shadows: boolean;
+  sound: boolean;
+  /** Loudness, from 0 to 1. */
+  volume: number;
   /** Whether an exported .glb has the water's surface. */
   exportWater: boolean;
   toast: { text: string; id: number } | null;
@@ -170,7 +173,7 @@ export type Ui = {
   hint: string;
 };
 
-const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows", "exportWater"];
+const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows", "sound", "volume", "exportWater"];
 const KEY = "town-builder:ui";
 
 const loadUi = (): Partial<Ui> => {
@@ -196,6 +199,8 @@ export const ui = new Store<Ui>({
   underground: false,
   retro: false,
   shadows: true,
+  sound: true,
+  volume: 0.7,
   exportWater: true,
   toast: null,
   hint: "",
