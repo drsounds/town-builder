@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { cabMesh, LIFT_CAB, LIFT_SIZE, liftLeafMesh } from "../geometry/interior";
 import type { LiftSpec } from "../engine/TownView";
+import { litRoom } from "../engine/indoors";
 import { toGeometry } from "../engine/materials";
 
 /** Meters per second at most, and how fast it gets there. */
@@ -44,8 +45,8 @@ export class Lift {
     this.back = spec.matrix.clone().invert();
     this.front = new THREE.Vector3(1, 0, 0).transformDirection(spec.matrix);
     this.tall = new THREE.Vector3().setFromMatrixColumn(spec.matrix, 1).length();
-    const cabin = toGeometry(cabMesh(spec.color).parts.get("kit")!);
-    const leaf = toGeometry(liftLeafMesh().parts.get("kit")!);
+    const cabin = litRoom(toGeometry(cabMesh(spec.color).parts.get("kit")!));
+    const leaf = litRoom(toGeometry(liftLeafMesh().parts.get("kit")!));
     this.geometry = [cabin, leaf];
     const make = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
       const m = new THREE.Mesh(g, material);

@@ -52,6 +52,8 @@ const SLAB = 0.25;
 const LIFT = 0.05;
 /** Height that walls are cut at in the "low walls" view. */
 const LOW = 0.45;
+/** How far behind the facade an outer wall is closed. */
+const BACKING = 0.1;
 /** Where walls are cut open. */
 const CUT: P3 = [0.12, 0.13, 0.15];
 
@@ -253,6 +255,8 @@ class Level {
   private readonly rooms: Room[];
   private readonly base: Finish;
   private readonly shafts: Ring[];
+  /** The gaps in the walls that a door or a window fills. */
+  private readonly framed: Ring[];
 
   constructor(
     private readonly b: Building,
@@ -266,6 +270,7 @@ class Level {
     this.y1 = ceilingOf(this.s);
     this.rooms = this.inside.rooms.filter((r) => r.level === level);
     this.base = this.inside.base[level] ?? DEFAULT_FINISH;
+    this.framed = this.inside.openings.filter((o) => o.level === level).map((o) => this.gapOf(o));
     this.shafts = this.inside.lifts
       .filter((l) => serves(l, level))
       .map((l) => partRing(b, "lifts", l));
@@ -392,12 +397,16 @@ class Level {
     }
   }
 
+  private gapOf(o: Opening): Ring {
+    return rectAt(o, isOuter(this.s, o) ? 0.3 : 0.16, o.width / 2);
+  }
+
   private gaps(): { ring: Ring; low: number; high: number }[] {
     return [
       ...this.inside.openings
         .filter((o) => o.level === this.level)
         .map((o) => ({
-          ring: rectAt(o, isOuter(this.s, o) ? 0.3 : 0.16, o.width / 2),
+          ring: this.gapOf(o),
           low: sill(o),
           high: head(this.s, o),
         })),
@@ -421,10 +430,29 @@ class Level {
           const n = perp(norm(sub(q, p)));
           const out: V2 = [n[0] * turn, n[1] * turn];
           const mid = lerp2(p, q, 0.5);
-          // The outside has the facade.
-          if (ringDistance(mid, s.ring) < 0.01 && !to.low) continue;
+          // The outside has the facade. Behind it the wall is closed, so that
+          // no light from the room shows through the seams between its pieces.
+          if (ringDistance(mid, s.ring) < 0.01 && !to.low) {
+            if (to.tops) continue;
+            // At doors and windows it goes on behind the frame, as its own
+            // seams are in the same places. At a corner it stays inside.
+            const d = norm(sub(q, p));
+            const more = (e: V2) => (s.ring.some((c) => dist(c, e) < 0.01) ? -BACKING : 0.05);
+            const a = add(add(p, d, -more(p)), out, -BACKING);
+            const c = add(add(q, d, more(q)), out, -BACKING);
+            const low = y0 === this.y0 ? s.y : y0;
+            this.upright("plaster", a, c, low, y1 === this.y1 ? s.y + s.h : y1, out, CUT);
+            continue;
+          }
           const f = this.finish(add(mid, out, 0.05));
-          this.upright(`paper-${f.paper}`, p, q, y0, y1, out, rgb(f.paperColor));
+          // Behind a door's frame it is narrower, and ends behind the closed
+          // back of the facade, or its edges would show in the seams.
+          const framed = !to.low && this.framed.some((g) => ringDistance(mid, g) < 0.01);
+          const less = (e: V2) =>
+            !framed ? 0 : ringDistance(e, s.ring) < 0.01 ? BACKING + 0.02 : 0.02;
+          const d = norm(sub(q, p));
+          const [a, c] = [add(p, d, less(p)), add(q, d, -less(q))];
+          this.upright(`paper-${f.paper}`, a, c, y0, y1, out, rgb(f.paperColor));
         }
       });
     if (!top) return;

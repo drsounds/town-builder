@@ -73,6 +73,12 @@ The `fps` mode is the same `PlaySession` as Walk with another camera and another
 - `engine/Sky.ts` has the light, the sky dome and the fog, and eases from one weather to the next. `Clouds.ts` and `Precipitation.ts` draw around the camera. `Precipitation` takes a height picture from above to keep rain out of the buildings.
 - `engine/weathering.ts` adds snow, wetness, cloud shadows and leaf colours to the materials listed there. A new outdoor material must be added to its list to get snow.
 
+## Light inside buildings
+
+`geometry/light.ts` works out the light of each floor on a grid seen from above: daylight from the openings in the facade, and light from lamps (furniture with `light`), neon signs and elevators. Walls stop it, doors let it through, and it bounces. Floors that are alike share their result. It is pure.
+
+`engine/indoors.ts` puts all floors in one texture. Corners of a building's mesh carry the attribute `indoors`, their place in it. Where that is set, the material uses the floor's light instead of the sky's. The sun still comes in through the shadow map. Use `litRoom` for a mesh of its own that should look like it is in a lit room, such as an elevator's cabin. None of this is in the `.glb`.
+
 ## Conventions
 
 - Units are meters, y is up, and the map is the (x, z) plane. An object's +x is its front.
