@@ -445,9 +445,13 @@ class Level {
             continue;
           }
           const f = this.finish(add(mid, out, 0.05));
-          // Behind a door's frame it is a little narrower, or its edges would show in the seams.
-          const d = this.framed.some((g) => ringDistance(mid, g) < 0.01) ? norm(sub(q, p)) : null;
-          const [a, c] = d && !to.low ? [add(p, d, 0.02), add(q, d, -0.02)] : [p, q];
+          // Behind a door's frame it is narrower, and ends behind the closed
+          // back of the facade, or its edges would show in the seams.
+          const framed = !to.low && this.framed.some((g) => ringDistance(mid, g) < 0.01);
+          const less = (e: V2) =>
+            !framed ? 0 : ringDistance(e, s.ring) < 0.01 ? BACKING + 0.02 : 0.02;
+          const d = norm(sub(q, p));
+          const [a, c] = [add(p, d, less(p)), add(q, d, -less(q))];
           this.upright(`paper-${f.paper}`, a, c, y0, y1, out, rgb(f.paperColor));
         }
       });
