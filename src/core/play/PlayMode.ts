@@ -5,7 +5,7 @@ import { CAR_COLORS, carMesh } from "../geometry/objects";
 import { dryPoint } from "../doc/landOps";
 import { Store, town, ui, type PlayMode as Mode } from "../store";
 import { Input, touchPad } from "./Input";
-import { Lift } from "./Lift";
+import { Lift, type LiftEvent, type LiftState } from "./Lift";
 import { Player } from "./Player";
 import { laneStart, Traffic, type Obstacle, type TrafficCar } from "./Traffic";
 import { Vehicle } from "./Vehicle";
@@ -13,13 +13,29 @@ import { World } from "./World";
 import type { Air } from "../audio/ambience";
 import { Soundscape } from "../audio/Soundscape";
 
+export type LiftHud = {
+  first: number;
+  floors: number;
+  at: number;
+  pick: number;
+  state: LiftState;
+  /** Something is about to go wrong, so the buttons don't answer. */
+  doomed: boolean;
+  /** Whether the player is in the cabin, not at a door outside. */
+  inside: boolean;
+  /** Whether the reset button is in reach: for a wreck, only at the bottom. */
+  reset: boolean;
+};
+/** What someone can do to an elevator besides choosing a floor. */
+export type LiftAction = "jam" | "plunge" | "reset";
+
 /** What the on-screen controls show. */
 export const playHud = new Store<{
   speed: number;
   canEnter: boolean;
   driving: boolean;
   /** In an elevator: its floors (numbered from `first`), where it is, and where E sends it. */
-  lift: { first: number; floors: number; at: number; pick: number } | null;
+  lift: LiftHud | null;
   /** First person: whether the mouse looks around without a button. */
   looking: boolean;
 }>({ speed: 0, canEnter: false, driving: false, lift: null, looking: false });
@@ -54,6 +70,10 @@ export class PlaySession {
   private picked: number | null = null;
   private readonly eye = new THREE.Vector3();
   private fresh = true;
+  /** How hard the camera shakes, from 0 to 1. */
+  private jolt = 0;
+  private readonly calm =
+    typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   /** Shines on the player in a lit room. Rooms have their own light, see engine/indoors.ts. */
   private readonly lamp = new THREE.PointLight("#ffffff", 0, 2.6, 1);
 
@@ -71,7 +91,10 @@ export class PlaySession {
     const doc = town.get();
     this.world = new World(view);
     this.world.lifts = view.lifts().map((l) => new Lift(l, view.materials.get("kit")));
-    for (const l of this.world.lifts) this.root.add(l.mesh);
+    for (const l of this.world.lifts) {
+      this.root.add(l.mesh);
+      l.onEvent = this.liftEvent;
+    }
     this.player = new Player(view.materials);
     this.traffic = new Traffic(view.town.network, doc.settings);
     this.root.add(this.player.mesh);
@@ -128,6 +151,9 @@ export class PlaySession {
       if (lift && code === "KeyQ") this.ride(lift.stop - 1);
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
       if (lift && digit) this.ride(+digit[1] - 1 - lift.spec.from);
+      if (code === "KeyJ") this.liftDo("jam");
+      if (code === "KeyP") this.liftDo("plunge");
+      if (code === "KeyR" && !this.car) this.liftDo("reset");
       if (code === "KeyV") {
         if (this.car) this.near = !this.near;
         else if (this.mode !== "fly") this.setMode(this.mode === "fps" ? "walk" : "fps");
@@ -218,6 +244,32 @@ export class PlaySession {
     this.sound.button();
     lift.goTo(stop);
   };
+  /** An elevator out of order, around the player or behind the door in front of them. */
+  private get broken(): Lift | undefined {
+    if (this.car || this.mode === "fly") return undefined;
+    return this.world.brokenLiftBy(this.player.position);
+  }
+  /** A wreck is put right at the bottom, a stuck cabin from any door. */
+  private resets(l: Lift) {
+    if (l.state === "stuck") return true;
+    const p = this.player.position;
+    return l.state === "wreck" && (l.holds(p) || l.doorWith(p) === 0);
+  }
+  /** Breaks the elevator the player stands in, or gets a broken one going again. */
+  liftDo = (what: LiftAction) => {
+    const { broken } = this;
+    if (broken || this.lift) this.sound.button();
+    if (what !== "reset") this.lift?.[what]();
+    else if (broken && this.resets(broken)) broken.reset();
+  };
+  private liftEvent = (event: LiftEvent, l: Lift) => {
+    this.sound.lift(event, l);
+    const rides = l.holds(this.player.position);
+    const force = { jam: 0.5, snap: 0.45, crash: 1, restart: 0.15, mend: 0, mended: 0 }[event];
+    const far = l.middle.distanceTo(this.player.position);
+    this.jolt = Math.max(this.jolt, force * (rides ? 1 : Math.max(0, 0.6 - far / 25)));
+    if (event === "crash" && rides) this.player.knockDown();
+  };
   /** Where E sends the elevator: the chosen floor, else the next one up, and down again at the top. */
   private pick(l: Lift) {
     return this.picked ?? (l.stop + 1 < l.spec.stops.length ? l.stop + 1 : 0);
@@ -225,7 +277,7 @@ export class PlaySession {
   /** The wheel chooses a floor in an elevator. */
   wheel(by: number) {
     const { lift } = this;
-    if (lift && by)
+    if (lift && by && lift.state === "ok")
       this.picked = THREE.MathUtils.clamp(
         (this.picked ?? lift.stop) + Math.sign(by),
         0,
@@ -233,10 +285,11 @@ export class PlaySession {
       );
   }
 
-  /** E: the elevator you stand in, else the car next to you. */
+  /** E: the elevator you stand in or a broken one at hand, else the car next to you. */
   use = () => {
-    const { lift } = this;
-    if (lift) this.ride(this.pick(lift));
+    const { lift, broken } = this;
+    if (broken) this.liftDo("reset");
+    else if (lift) this.ride(this.pick(lift));
     else if (this.mode !== "fly") this.useCar();
   };
   holdJump(on: boolean) {
@@ -339,7 +392,10 @@ export class PlaySession {
       }
     } else {
       const [c, s] = [Math.cos(this.camYaw), Math.sin(this.camYaw)];
+      const { y: feet } = this.player.position;
       this.world.runLifts(dt, this.player.position);
+      // The camera comes along, or a fall would leave it above the cabin.
+      if (!first) this.camera.position.y += this.player.position.y - feet;
       // Forward is (c, -s) on the ground, right is (s, c).
       this.player.step(
         dt,
@@ -353,6 +409,7 @@ export class PlaySession {
       );
     }
     this.follow(dt);
+    this.shake(dt);
     const indoors = this.shine();
     this.sound.update(dt, {
       world: this.world,
@@ -370,20 +427,38 @@ export class PlaySession {
     });
     const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
     const canEnter = !fly && !this.car && !!this.reachable();
-    const cab = this.lift;
-    if (!cab) this.picked = null;
-    const lift = cab
+    const ridden = this.lift;
+    const cab = ridden ?? this.broken;
+    if (!ridden) this.picked = null;
+    const lift: LiftHud | null = cab
       ? {
           first: cab.spec.from + 1,
           floors: cab.spec.stops.length,
           at: cab.at,
           pick: this.pick(cab),
+          state: cab.state,
+          doomed: cab.doomed,
+          inside: !!ridden,
+          reset: this.resets(cab),
         }
       : null;
     const was = playHud.get().lift;
-    const same = lift && was && was.first === lift.first && was.floors === lift.floors;
-    const still = same && was.at === lift.at && was.pick === lift.pick;
+    const still =
+      lift && was && (Object.keys(lift) as (keyof LiftHud)[]).every((k) => lift[k] === was[k]);
     playHud.patch({ speed, canEnter, driving: !!this.car, lift: still ? was : lift });
+  }
+
+  /** Shakes the camera after a blow, and more and more in a falling elevator. */
+  private shake(dt: number) {
+    const cab = this.lift;
+    const rush = cab?.state === "falling" ? Math.min(0.35, 0.06 + cab.pace * 0.014) : 0;
+    this.jolt *= Math.exp(-dt * 3.2);
+    const k = Math.max(this.jolt, rush);
+    if (this.calm || k < 0.01 || this.mode === "fly") return;
+    const wave = () => (Math.random() - 0.5) * k;
+    this.camera.position.y += wave() * 0.14;
+    this.camera.rotateX(wave() * 0.09);
+    this.camera.rotateZ(wave() * 0.12);
   }
 
   /** Lights the player in a room. Returns whether there is one. */
@@ -435,7 +510,8 @@ export class PlaySession {
     const first = this.mode === "fps";
     const eyes = this.player.crouched ? EYES.crouch : EYES.stand;
     this.eyes += (eyes - this.eyes) * (1 - Math.exp(-dt * 14));
-    const up = this.car ? 1.5 : first ? this.eyes : 1.55;
+    const low = 1 - this.player.down * 0.78;
+    const up = this.car ? 1.5 : first ? this.eyes * low : 1.55;
     const head = new THREE.Vector3(body.x, body.y + up, body.z);
     const c = Math.cos(this.camTilt);
     const dir = new THREE.Vector3(

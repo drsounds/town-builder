@@ -64,6 +64,13 @@ export class World {
     return this.lifts.find((l) => l.holds(walker));
   }
 
+  /** An elevator out of order, for someone in it or at one of its doors. */
+  brokenLiftBy(walker: THREE.Vector3) {
+    return this.lifts.find(
+      (l) => l.state !== "ok" && (l.holds(walker) || l.doorWith(walker) !== null),
+    );
+  }
+
   cast(origin: THREE.Vector3, dir: THREE.Vector3, far: number): Hit | null {
     let best = this.castTown(origin, dir, far);
     for (const l of this.lifts) {

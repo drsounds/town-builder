@@ -3,7 +3,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import type { AppRegistry } from "../apps/registry";
 import type { Tool, ToolPointer } from "../apps/types";
 import { isTouch } from "../play/Input";
-import { playHud, PlaySession } from "../play/PlayMode";
+import { playHud, PlaySession, type LiftAction } from "../play/PlayMode";
 import {
   isDrawing,
   leaveInside,
@@ -348,6 +348,7 @@ export class Engine {
 
   useCar = () => this.play?.useCar();
   ride = (stop: number) => this.play?.ride(stop);
+  liftDo = (what: LiftAction) => this.play?.liftDo(what);
 
   // ---------- the mouse in first person ----------
 

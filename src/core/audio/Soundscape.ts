@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Lift } from "../play/Lift";
+import type { Lift, LiftEvent, LiftState } from "../play/Lift";
 import type { Player } from "../play/Player";
 import type { TrafficCar } from "../play/Traffic";
 import type { Vehicle } from "../play/Vehicle";
@@ -23,15 +23,9 @@ export const stepOn = (material: string | undefined, snowy: boolean): SoundName 
 
 /** Meters per step, at a walk and at a run. */
 const pace = (speed: number) => (speed < 3 ? 1.1 : speed < 5 ? 1.5 : 2.2);
-/** Faster than an elevator runs: it falls, and that has sounds of its own. */
-const LIFT_TOP = 5.5;
 /** AI drivers lose their patience with someone in the way. */
 const PATIENCE = 2.5;
 const ENGINES = 6;
-
-export type LiftEvent = "jam" | "snap" | "crash" | "mend" | "restart";
-/** The middle of an elevator's cabin. */
-const placeOf = (l: Lift) => new THREE.Vector3(0, l.y + 1.2, 0).applyMatrix4(l.spec.matrix);
 
 /** What is going on in the town this moment. */
 export type Scene = {
@@ -63,7 +57,10 @@ export class Soundscape {
   private hush = 0;
   private skid = 0;
   private readonly horn = new WeakMap<TrafficCar, number>();
-  private readonly lifts = new Map<Lift, { y: number; open: number; ran: boolean }>();
+  private readonly lifts = new Map<
+    Lift,
+    { y: number; open: number; ran: boolean; state: LiftState }
+  >();
   /** Looked up a few times a second only: what is overhead, and how near water is. */
   private look = 0;
   private cover = false;
@@ -82,11 +79,11 @@ export class Soundscape {
 
   /** What goes wrong with an elevator, and what puts it right. */
   lift(event: LiftEvent, l: Lift) {
-    const at = placeOf(l);
+    const at = l.middle;
     if (event === "jam") sounds.play("lift-jolt", at);
     else if (event === "snap") sounds.play("lift-snap", at);
     else if (event === "mend") sounds.play("lift-reset", at);
-    else if (event === "restart") sounds.play("lift-bell", at);
+    else if (event === "restart" || event === "mended") sounds.play("lift-bell", at);
     else {
       sounds.play("lift-crash", at);
       sounds.play("lift-debris", at, { delay: 0.7 });
@@ -225,12 +222,24 @@ export class Soundscape {
   }
 
   private elevator(dt: number, l: Lift) {
-    const now = { y: l.y, open: l.opened, ran: false };
+    const now = { y: l.y, open: l.opened, ran: false, state: l.state };
     const was = this.lifts.get(l) ?? now;
     this.lifts.set(l, now);
-    const at = placeOf(l);
+    const at = l.middle;
+    if (l.state === "stuck") {
+      sounds.hold("lift-alarm", l, at);
+      sounds.hold("lift-creak", l, at, { volume: 0.8 });
+    }
+    if (l.state === "falling") {
+      const v = Math.min(1, l.pace / 15);
+      // It hangs by the last strands first.
+      if (v < 0.15) sounds.hold("lift-creak", l, at, { rate: 1.3 });
+      sounds.hold("lift-fall", l, at, { volume: v * 1.2, rate: 0.7 + v * 0.7 });
+    }
+    // Doors that burst open in a crash don't sound like doors.
+    if (l.state !== "ok" || was.state !== "ok") return;
     const speed = dt > 0 ? Math.abs(now.y - was.y) / dt : 0;
-    const runs = speed > 0.05 && speed < LIFT_TOP;
+    const runs = speed > 0.05;
     if (runs)
       sounds.hold("lift-motor", l, at, {
         volume: 0.5 + speed * 0.1,

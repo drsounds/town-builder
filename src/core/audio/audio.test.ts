@@ -30,7 +30,7 @@ test("the air follows the weather, the hour and the season", () => {
   const air = (day: string, weather: WeatherKind, night: number) =>
     airLevels({
       weather: WEATHERS[weather],
-      nature: natureOf(parseTime(`${day}T12:00`)!),
+      nature: natureOf(parseTime(`${day}T12:00:00`)!),
       night,
       traffic: 1,
     });
