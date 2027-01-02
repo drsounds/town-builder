@@ -19,6 +19,8 @@ export type LiftHud = {
   state: LiftState;
   /** Something is about to go wrong, so the buttons don't answer. */
   doomed: boolean;
+  /** The player stands in the doorway, so the doors can't shut. */
+  blocked: boolean;
   /** Whether the player is in the cabin, not at a door outside. */
   inside: boolean;
   /** Whether the reset button is in reach: for a wreck, only at the bottom. */
@@ -87,7 +89,7 @@ export class PlaySession {
     if (mode === "fps") this.foot = "fps";
     const doc = town.get();
     this.world = new World(view);
-    this.world.lifts = view.lifts().map((l) => new Lift(l, view.materials.get("kit")));
+    this.world.lifts = view.lifts().map((l) => new Lift(l, (key) => view.materials.get(key)));
     for (const l of this.world.lifts) {
       this.root.add(l.mesh);
       l.onEvent = this.liftEvent;
@@ -243,16 +245,21 @@ export class PlaySession {
     if (this.car || this.mode === "fly") return undefined;
     return this.world.brokenLiftBy(this.player.position);
   }
+  /** The elevator whose door the player stands at. */
+  private get atDoor(): Lift | undefined {
+    if (this.car || this.mode === "fly") return undefined;
+    return this.world.liftAtDoor(this.player.position);
+  }
   /** A wreck is put right at the bottom, a stuck cabin from any door. */
   private resets(l: Lift) {
     if (l.state === "stuck") return true;
     const p = this.player.position;
     return l.state === "wreck" && (l.holds(p) || l.doorWith(p) === 0);
   }
-  /** Breaks the elevator the player stands in, or gets a broken one going again. */
+  /** Breaks the elevator the player stands in or in front of, or gets a broken one going again. */
   liftDo = (what: LiftAction) => {
     const { broken } = this;
-    if (what !== "reset") this.lift?.[what]();
+    if (what !== "reset") (this.lift ?? this.atDoor)?.[what]();
     else if (broken && this.resets(broken)) broken.reset();
   };
   private liftEvent = (event: LiftEvent, l: Lift) => {
@@ -403,7 +410,7 @@ export class PlaySession {
     const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
     const canEnter = !fly && !this.car && !!this.reachable();
     const ridden = this.lift;
-    const cab = ridden ?? this.broken;
+    const cab = ridden ?? this.broken ?? this.atDoor;
     if (!ridden) this.picked = null;
     const lift: LiftHud | null = cab
       ? {
@@ -413,6 +420,7 @@ export class PlaySession {
           pick: this.pick(cab),
           state: cab.state,
           doomed: cab.doomed,
+          blocked: cab.blocked,
           inside: !!ridden,
           reset: this.resets(cab),
         }

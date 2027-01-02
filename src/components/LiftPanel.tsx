@@ -7,7 +7,7 @@ const ACTION =
   "flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-2 text-[16px] leading-tight";
 
 /** What the elevator is up to, when it doesn't simply run. */
-const report = ({ state, doomed, reset, first }: LiftHud) => {
+const report = ({ state, doomed, blocked, inside, reset, first }: LiftHud) => {
   if (state === "stuck") return "Stuck between floors.";
   if (state === "falling") return "The cable broke!";
   if (state === "mending") return "Putting the cabin back together.";
@@ -15,7 +15,12 @@ const report = ({ state, doomed, reset, first }: LiftHud) => {
     return reset
       ? "The cabin is wrecked."
       : `Out of order. The reset button is at the bottom, on floor ${first}.`;
-  return doomed ? "Something creaks above you." : null;
+  if (blocked) return "Step out of the doorway, so that the doors can shut.";
+  return doomed
+    ? inside
+      ? "Something creaks above you."
+      : "Something creaks in the shaft."
+    : null;
 };
 
 /** The buttons in an elevator: one for every floor, and what can go wrong. */
@@ -53,7 +58,7 @@ export const LiftPanel = ({
           {message}
         </p>
       )}
-      {runs && (
+      {runs && inside && (
         <div
           ref={chosen}
           className="no-bar grid max-h-[min(10rem,34dvh)] grid-cols-[repeat(4,2.75rem)] gap-1.5 overflow-y-auto overscroll-contain"
@@ -80,7 +85,7 @@ export const LiftPanel = ({
           {key("R")}
         </TapButton>
       )}
-      {inside && !doomed && (runs || state === "stuck") && (
+      {!doomed && (runs || state === "stuck") && (
         <div className="flex gap-1.5">
           {runs && (
             <TapButton onTap={() => onDo("jam")} className={`ui-line-2 flex-1 ${ACTION}`}>
@@ -92,7 +97,7 @@ export const LiftPanel = ({
           </TapButton>
         </div>
       )}
-      {!touch && runs && !doomed && (
+      {!touch && runs && inside && !doomed && (
         <p className="ui-ink-muted text-[14px] leading-snug">
           E goes to floor {first + pick}. The wheel or a number key chooses another.
         </p>
