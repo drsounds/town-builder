@@ -16,13 +16,15 @@ Built with Three.js, React, Tailwind and Vite. The app and UI structure follow [
 | Jetty    | Bathing jetties with ladders and stairs down into the water                                                   |
 | Path     | Footpaths over grass                                                                                          |
 | Fill     | What fills a block closed in by streets (grass by default), or lines its streets with buildings               |
-| Building | Buildings from their outline, six styles                                                                      |
+| Building | Buildings from their outline, in everyday, futuristic, retro sci-fi, cyberpunk and space age styles           |
 | Scenery  | Trees, lamps, benches and more, alone or in rows                                                              |
 | Elevate  | Raises, lowers, levels and smooths the ground with the streets and buildings on it                            |
 | Objects  | Empty nodes with an id and custom properties, spawn points, basic shapes and imported `.glb` models           |
 | Erase    | Removes what it touches                                                                                       |
 
 **New town** starts on grass. **New water town** starts as open water, and you draw the land in it first.
+
+Any building style goes with any shape: straight, stepped, tapered, twisted, stacked pods, dome, flying saucer or rocket. Fill can also line a block with a cyberpunk or space age mix.
 
 Everything snaps to the corners and edges of streets, blocks and buildings.
 

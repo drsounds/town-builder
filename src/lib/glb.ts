@@ -20,22 +20,27 @@ export const exportGlb = async (
   const scene = new THREE.Scene();
   scene.name = file.name;
   scene.userData.townBuilder = JSON.stringify(file);
-  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  const materials = new Map<string, THREE.Material>();
   const material = (key: string) => {
-    let m = materials.get(key);
+    const m = materials.get(key);
     if (m) return m;
     const src = view.materials.get(key);
-    m = new THREE.MeshStandardMaterial({
+    if (src instanceof THREE.MeshBasicMaterial) {
+      // Neon: exported as an unlit material.
+      materials.set(key, src);
+      return src;
+    }
+    const lit = new THREE.MeshStandardMaterial({
       name: src.name,
       map: src.map,
       vertexColors: src.vertexColors,
       metalness: 0,
       roughness: key === "water" ? 0.2 : 1,
     });
-    if (key === "water") Object.assign(m, { transparent: true, opacity: 0.82 });
-    if (key === "lamp") m.emissive.set("#fff0c0");
-    materials.set(key, m);
-    return m;
+    if (key === "water") Object.assign(lit, { transparent: true, opacity: 0.82 });
+    if (key === "lamp") lit.emissive.set("#fff0c0");
+    materials.set(key, lit);
+    return lit;
   };
   const group = (name: string) => {
     const g = new THREE.Group();

@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { makeGlow, makeTexture } from "./textures";
 
+type TownMaterial = THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
+
 /** Keys whose mesh colour comes from the vertices. */
-const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit)/;
+const TINTED = /^(facade-|shopfront|roof|plinth|plaster|kit|neon)/;
 const GROUND = new Set([
   "grass",
   "land",
@@ -16,17 +18,23 @@ const GROUND = new Set([
 ]);
 
 /**
- * One Lambert material per key. The water material is called "town-water",
+ * One Lambert material per key, except that neon shines without light. The water material is called "town-water",
  * so that the exported .glb marks water by its "-water" suffix.
  */
 export class Materials {
-  private readonly all = new Map<string, THREE.MeshLambertMaterial>();
+  private readonly all = new Map<string, TownMaterial>();
   private night = 0;
   private seeThrough = false;
 
-  get(key: string): THREE.MeshLambertMaterial {
+  get(key: string): TownMaterial {
     const old = this.all.get(key);
     if (old) return old;
+    if (key.startsWith("neon")) {
+      const neon = new THREE.MeshBasicMaterial({ map: makeTexture(key), vertexColors: true });
+      neon.name = key;
+      this.all.set(key, neon);
+      return neon;
+    }
     const m = new THREE.MeshLambertMaterial({
       map: makeTexture(key),
       vertexColors: TINTED.test(key),
@@ -56,7 +64,8 @@ export class Materials {
 
   setNight(night: number) {
     this.night = night;
-    for (const m of this.all.values()) if (m.emissiveMap) m.emissiveIntensity = night;
+    for (const m of this.all.values())
+      if ("emissiveMap" in m && m.emissiveMap) m.emissiveIntensity = night;
   }
 
   /** Underground view: the ground turns to glass so that tunnels show. */
@@ -65,7 +74,7 @@ export class Materials {
     for (const [k, m] of this.all) this.applySeeThrough(k, m);
   }
 
-  private applySeeThrough(key: string, m: THREE.MeshLambertMaterial) {
+  private applySeeThrough(key: string, m: TownMaterial) {
     if (!GROUND.has(key)) return;
     m.transparent = this.seeThrough;
     m.opacity = this.seeThrough ? 0.22 : 1;

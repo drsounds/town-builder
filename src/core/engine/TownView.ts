@@ -3,7 +3,8 @@ import type { Building, Empty, Model, Shape, Spawn, TownDoc, TownObject } from "
 import { buildTown, type TownGeometry } from "../geometry/buildTown";
 import { inMulti } from "../geometry/poly";
 import type { MeshBuilder } from "../geometry/MeshBuilder";
-import { buildingMesh, SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
+import { buildingMesh } from "../geometry/buildings";
+import { SCENERY, sceneryMesh, shapeMesh } from "../geometry/objects";
 import { Materials, toGeometry } from "./materials";
 
 export const placeObject = (node: THREE.Object3D, o: TownObject, ground: number) => {

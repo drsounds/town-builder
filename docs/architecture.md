@@ -48,6 +48,8 @@ Streets are a graph of nodes and edges. A node has the height of its asphalt (`y
 
 It is pure, so the tests run without a browser.
 
+`buildings.ts` does the same for a building. Its form (`BUILDING_FORMS`) lofts copies of the outline at rising heights, so every form takes any outline. Its style (`BUILDING_STYLES`) picks the facade in `engine/textures.ts`, the trim, and the colours, heights and forms in `PALETTES`. Keys starting with `neon` get an unlit material, also in the `.glb`.
+
 ## Conventions
 
 - Units are meters, y is up, and the map is the (x, z) plane. An object's +x is its front.

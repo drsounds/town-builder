@@ -1,6 +1,9 @@
 import {
+  BUILDING_FORMS,
+  BUILDING_STYLES,
   emptyTown,
   ROAD_TYPES,
+  ROOF_TYPES,
   type PropValue,
   type RoadEdge,
   type RoadNode,
@@ -70,16 +73,14 @@ const readObject = (o: Loose): TownObject | null => {
       return {
         ...base,
         type: "building",
-        style: oneOf(
-          o.style,
-          ["brick", "plaster", "office", "glass", "warehouse", "house"],
-          "plaster",
-        ),
+        style: oneOf(o.style, BUILDING_STYLES, "plaster"),
+        form: oneOf(o.form, BUILDING_FORMS, "block"),
         floors: Math.round(num(o.floors, 3, 1, 80)),
-        roof: oneOf(o.roof, ["flat", "gable", "hip"], "flat"),
+        roof: oneOf(o.roof, ROOF_TYPES, "flat"),
         shop: o.shop === true,
         color: color(o.color, "#d9c9a8"),
         roofColor: color(o.roofColor, "#6a5a50"),
+        accent: color(o.accent, "#35e0ff"),
         footprint,
       };
     }

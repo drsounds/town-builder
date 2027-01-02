@@ -72,16 +72,44 @@ type ObjectBase = Transform & {
   props: Record<string, PropValue>;
 };
 
-export type BuildingStyle = "brick" | "plaster" | "office" | "glass" | "warehouse" | "house";
-export type RoofType = "flat" | "gable" | "hip";
+export const BUILDING_STYLES = [
+  "brick",
+  "plaster",
+  "office",
+  "glass",
+  "warehouse",
+  "house",
+  "futuristic",
+  "retrofuture",
+  "cyberpunk",
+  "spaceage",
+] as const;
+export type BuildingStyle = (typeof BUILDING_STYLES)[number];
+/** What rises from the outline: straight walls, or something from the future. */
+export const BUILDING_FORMS = [
+  "block",
+  "steps",
+  "taper",
+  "twist",
+  "pods",
+  "dome",
+  "saucer",
+  "rocket",
+] as const;
+export type BuildingForm = (typeof BUILDING_FORMS)[number];
+export const ROOF_TYPES = ["flat", "gable", "hip", "dome", "spire"] as const;
+export type RoofType = (typeof ROOF_TYPES)[number];
 export type Building = ObjectBase & {
   type: "building";
   style: BuildingStyle;
+  form: BuildingForm;
   floors: number;
   roof: RoofType;
   shop: boolean;
   color: string;
   roofColor: string;
+  /** Neon and trim; the everyday styles have none. */
+  accent: string;
   /** Outline around the object's origin, before rotation. */
   footprint: V2[];
 };

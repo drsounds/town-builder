@@ -237,6 +237,9 @@ type Facade = {
   windows: [number, number, number, number][];
   frame: string;
   glass: string;
+  /** Portholes instead of rectangles. */
+  round?: boolean;
+  glow?: string;
 };
 const FACADES: Record<string, Facade> = {
   brick: {
@@ -291,15 +294,125 @@ const FACADES: Record<string, Facade> = {
     frame: "#ffffff",
     glass: "#4d6677",
   },
+  // White panels between unbroken bands of glass.
+  futuristic: {
+    wall: (c, w, h) => {
+      fill(c, "#ffffff", 0, 0, w, h);
+      fill(c, "#d5dadd", 0, h - 2, w, 2);
+      fill(c, "#e2e6e8", 31, 46, 1, 18);
+    },
+    windows: [[-4, 10, 72, 36]],
+    frame: "#8fa3b0",
+    glass: "#3f6d8c",
+    glow: "#86b8d0",
+  },
+  // Riveted plates with portholes.
+  retrofuture: {
+    wall: (c, w, h, rnd) => {
+      speckled("#f4f4f4", 0.06, 120)(c, w, h, rnd);
+      fill(c, "#b9b9b9", 0, 0, w, 2);
+      fill(c, "#b9b9b9", 0, 0, 2, h);
+      for (let k = 6; k < w; k += 10) {
+        fill(c, "#9c9c9c", k, 5, 2, 2);
+        fill(c, "#9c9c9c", k, h - 5, 2, 2);
+      }
+    },
+    windows: [[19, 19, 28, 28]],
+    frame: "#8a7446",
+    glass: "#41585c",
+    round: true,
+    glow: "#ffc15a",
+  },
+  // Smooth white shell, tall windows with round ends.
+  spaceage: {
+    wall: speckled("#ffffff", 0.03, 80),
+    windows: [
+      [8, 12, 18, 40],
+      [38, 12, 18, 40],
+    ],
+    frame: "#d9d2c2",
+    glass: "#46707c",
+    round: true,
+    glow: "#ffd79a",
+  },
 };
 
+// Cyberpunk walls: four bays by four floors, so that windows, pipes and the
+// few lit rooms don't repeat on every floor.
+const NEON_ROOMS = ["#ff4fb0", "#35e6ff", "#ffb347", "#ffe9b0", "#9a6bff"];
+const cyber =
+  (glow: boolean): Paint =>
+  (c, w, h) => {
+    const rnd = random(77);
+    fill(c, glow ? "#000" : "#e4e4e4", 0, 0, w, h);
+    const s = w / 4;
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 4; x++) {
+        const [a, b, lit, hue, pipe] = [rnd(), rnd(), rnd(), rnd(), rnd()];
+        const [px, py] = [x * s, y * s];
+        const wide = a > 0.45;
+        const [wx, wy, ww, wh] = wide
+          ? [px + 3, py + 8, s - 6, s - 16]
+          : [px + 5, py + 7, 9, s - 13];
+        if (!glow) {
+          fill(c, b > 0.5 ? "#c4c4c4" : "#d6d6d6", px, py, s, s);
+          fill(c, "#8c8c8c", px, py + s - 2, s, 2);
+          fill(c, "#8c8c8c", px, py, 1, s);
+          fill(c, "#6e6e6e", wx - 1, wy - 1, ww + 2, wh + 2);
+          fill(c, lit > 0.55 ? "#9db4c4" : "#3b4450", wx, wy, ww, wh);
+          if (wide) fill(c, "#6e6e6e", px + s / 2, wy, 1, wh);
+          if (!wide) {
+            fill(c, "#a0a0a0", px + 18, py + 14, 10, 8);
+            fill(c, "#6a6a6a", px + 20, py + 16, 6, 4);
+          }
+          if (pipe > 0.65) fill(c, "#8a7f78", px + s - 4, 0, 3, h);
+        } else if (lit > 0.55) {
+          fill(c, NEON_ROOMS[Math.floor(hue * NEON_ROOMS.length)], wx, wy, ww, wh);
+          if (wide) fill(c, "#000", px + s / 2, wy, 1, wh);
+        }
+      }
+  };
+/** A board of made-up glyphs, tinted by the building's light colour. */
+const neonSign: Paint = (c, w, h, rnd) => {
+  fill(c, "#1c1c22", 0, 0, w, h);
+  fill(c, "#ffffff", 2, 2, w - 4, 2);
+  fill(c, "#ffffff", 2, h - 4, w - 4, 2);
+  fill(c, "#ffffff", 2, 2, 2, h - 4);
+  fill(c, "#ffffff", w - 4, 2, 2, h - 4);
+  for (let y = 9; y + 20 < h; y += 24) {
+    for (let i = 0; i < 3; i++) fill(c, "#ffffff", 8, y + i * 8, w - 16, rnd() > 0.35 ? 3 : 0);
+    for (let i = 0; i < 3; i++)
+      if (rnd() > 0.3) fill(c, "#ffffff", 8 + i * ((w - 19) / 2), y + (rnd() > 0.5 ? 8 : 0), 3, 11);
+  }
+};
+
+/** Traces a window: a rectangle, or one with fully round ends. */
+const pane = (
+  c: CanvasRenderingContext2D,
+  color: string,
+  round: boolean | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) => {
+  if (!round) return fill(c, color, x, y, w, h);
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(x, y, w, h, Math.min(w, h) / 2);
+  c.fill();
+};
 const facade =
   (f: Facade): Paint =>
   (c, w, h, rnd) => {
     f.wall(c, w, h, rnd);
     for (const [x, y, ww, hh] of f.windows) {
-      fill(c, f.frame, x - 2, y - 2, ww + 4, hh + 4);
-      fill(c, f.glass, x, y, ww, hh);
+      pane(c, f.frame, f.round, x - 2, y - 2, ww + 4, hh + 4);
+      pane(c, f.glass, f.round, x, y, ww, hh);
+      if (f.round) {
+        pane(c, "rgba(255,255,255,.25)", true, x + ww * 0.2, y + hh * 0.15, ww * 0.3, hh * 0.4);
+        continue;
+      }
       c.fillStyle = "rgba(255,255,255,.22)";
       c.beginPath();
       c.moveTo(x, y + hh * 0.6);
@@ -314,7 +427,7 @@ const facadeGlow =
   (f: Facade): Paint =>
   (c, w, h) => {
     fill(c, "#000", 0, 0, w, h);
-    for (const [x, y, ww, hh] of f.windows) fill(c, "#ffcf7a", x, y, ww, hh);
+    for (const [x, y, ww, hh] of f.windows) pane(c, f.glow ?? "#ffcf7a", f.round, x, y, ww, hh);
   };
 const shop: Paint = (c, w, h) => {
   fill(c, "#ffffff", 0, 0, w, h);
@@ -334,6 +447,8 @@ const shopGlow: Paint = (c, w, h) => {
 
 export const makeTexture = (key: string): THREE.Texture | null => {
   if (key === "shopfront") return canvas(128, 64, shop);
+  if (key === "facade-cyberpunk") return canvas(128, 128, cyber(false));
+  if (key === "neon-sign") return canvas(32, 128, neonSign);
   const f = key.startsWith("facade-") ? FACADES[key.slice(7)] : undefined;
   if (f) return canvas(64, 64, facade(f));
   const p = PAINTS[key];
@@ -342,6 +457,7 @@ export const makeTexture = (key: string): THREE.Texture | null => {
 
 export const makeGlow = (key: string): THREE.Texture | null => {
   if (key === "shopfront") return canvas(128, 64, shopGlow);
+  if (key === "facade-cyberpunk") return canvas(128, 128, cyber(true));
   const f = key.startsWith("facade-") ? FACADES[key.slice(7)] : undefined;
   return f ? canvas(64, 64, facadeGlow(f)) : null;
 };
