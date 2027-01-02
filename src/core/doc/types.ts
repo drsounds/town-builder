@@ -37,6 +37,19 @@ export type Water = {
   drop: number;
 };
 
+export type JettyStairs = "none" | "end" | "left" | "right";
+/** A bathing jetty: a deck on posts, with ways down into the water. */
+export type Jetty = {
+  id: string;
+  points: V2[];
+  width: number;
+  /** Deck above the water's surface. */
+  height: number;
+  ladders: number;
+  /** Where the stairs go down, seen from the shore. */
+  stairs: JettyStairs;
+};
+
 export type PropValue = string | number | boolean;
 export type Transform = {
   x: number;
@@ -109,6 +122,7 @@ export type TownDoc = {
   fills: Fill[];
   walks: Walk[];
   waters: Water[];
+  jetties: Jetty[];
   /**
    * null for a town on dry land. Otherwise the town is open water, and these
    * polygons ([outline, ...holes]) are the land drawn in it.
@@ -160,6 +174,7 @@ export const emptyTown = (name = "New town"): TownDoc => ({
   fills: [],
   walks: [],
   waters: [],
+  jetties: [],
   land: null,
   objects: [],
   assets: [],

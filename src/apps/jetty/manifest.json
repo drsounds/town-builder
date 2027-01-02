@@ -1,0 +1,10 @@
+{
+  "id": "jetty",
+  "name": "Jetty",
+  "version": "1.0.0",
+  "description": "Draws bathing jetties with ladders and stairs down into the water.",
+  "kind": "tool",
+  "action": "Draw jetty",
+  "order": 45,
+  "shortcut": "KeyJ"
+}

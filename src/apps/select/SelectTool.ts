@@ -98,7 +98,7 @@ export class SelectTool implements Tool {
       return "pan";
     }
     // Objects and corners move on the first drag; big things only once selected.
-    const big = s.kind === "edge" || s.kind === "water" || s.kind === "walk";
+    const big = s.kind === "edge" || s.kind === "water" || s.kind === "walk" || s.kind === "jetty";
     if (!same(s, now)) ui.patch({ selection: s });
     if (big) return same(s, now) && s.kind !== "edge" ? this.begin(s, p) : "pan";
     this.begin(s, p);
@@ -127,11 +127,12 @@ export class SelectTool implements Tool {
     }
     const { s, off } = m;
     const grid = ui.get().grid;
-    if (s.kind === "walk" || s.kind === "water") {
+    if (s.kind === "walk" || s.kind === "water" || s.kind === "jetty") {
       const [dx, dz] = [p.point.x - off.x, p.point.z - off.z];
       off.copy(p.point);
       town.edit((d) => {
-        const w = (s.kind === "walk" ? d.walks : d.waters).find((k) => k.id === s.id);
+        const all = { walk: d.walks, water: d.waters, jetty: d.jetties }[s.kind];
+        const w = all.find((k) => k.id === s.id);
         for (const q of w?.points ?? []) {
           q[0] += dx;
           q[1] += dz;

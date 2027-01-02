@@ -118,6 +118,7 @@ export type Selection =
   | { kind: "edge"; id: string }
   | { kind: "walk"; id: string }
   | { kind: "water"; id: string }
+  | { kind: "jetty"; id: string }
   | null;
 
 export type PlayMode = "build" | "walk" | "drive" | "fly";

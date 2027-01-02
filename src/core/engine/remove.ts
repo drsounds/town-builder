@@ -11,6 +11,7 @@ export const removeSelection = (s: Selection) => {
     if (s.kind === "object") without(d.objects);
     else if (s.kind === "walk") without(d.walks);
     else if (s.kind === "water") without(d.waters);
+    else if (s.kind === "jetty") without(d.jetties);
     else if (s.kind === "edge") removeEdge(d, s.id);
     else removeNode(d, s.id);
   });

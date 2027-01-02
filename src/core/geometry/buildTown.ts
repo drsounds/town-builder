@@ -18,6 +18,7 @@ import {
   type GroundTri,
   type Region,
 } from "./ground";
+import { buildJetty, type Ladder } from "./jetty";
 import { at, MeshBuilder, type P3 } from "./MeshBuilder";
 import {
   buildNetwork,
@@ -73,6 +74,9 @@ export type TownGeometry = {
   surface: HeightField;
   /** The ground without the streets. */
   ground: HeightField;
+  /** The decks of the jetties. */
+  decks: HeightField;
+  ladders: Ladder[];
 };
 
 export const buildTown = (doc: TownDoc): TownGeometry => {
@@ -93,11 +97,14 @@ export const buildTown = (doc: TownDoc): TownGeometry => {
   }
   const town = new TownMesher(doc, mesh, network, regions, ground, surface);
   town.run();
-  return { mesh, network, regions, waters: town.waters, surface, ground };
+  const { waters, decks, ladders } = town;
+  return { mesh, network, regions, waters, surface, ground, decks, ladders };
 };
 
 class TownMesher {
   waters: WaterBody[] = [];
+  readonly decks = new HeightField();
+  readonly ladders: Ladder[] = [];
   private cuttings: MultiPoly = [];
   private groundRings: { ring: Ring; box: Box }[] = [];
 
@@ -132,6 +139,7 @@ class TownMesher {
     this.groundSurface();
     this.waterSurface();
     this.walks();
+    this.jetties();
   }
 
   private depth = (j: Junction) => j.node.y - j.node.g;
@@ -700,6 +708,26 @@ class TownMesher {
         const [t, u] = [k / steps, (k + 1) / steps];
         this.mesh.wall("bank", lerp2(a, b, t), lerp2(a, b, u), w.bed, w.bed, top(t), top(u), into);
       }
+    });
+  }
+
+  // ---------- jetties ----------
+
+  private jetties() {
+    const all = this.doc.jetties.map((j) => ({
+      j,
+      area: strokePolygons(j.points, j.width, false),
+    }));
+    all.forEach(({ j }, i) => {
+      // Decks that cross differ by a hair, so that they don't flicker.
+      const height = j.height - (i % 3) * 0.015;
+      const { deck, ladders } = buildJetty({ ...j, height }, this.mesh, {
+        waterAt: this.inWater,
+        groundAt: (p) => this.surface.at(...p),
+        taken: (p) => all.some((o) => o.j !== j && inMulti(p, o.area)),
+      });
+      for (const t of deck) this.decks.add(t);
+      this.ladders.push(...ladders);
     });
   }
 

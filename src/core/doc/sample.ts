@@ -143,6 +143,17 @@ export const sampleTown = (): TownDoc => {
     width: 0,
     drop: 0.45,
   });
+  d.jetties.push({
+    id: newId("j"),
+    points: [
+      [46, 4],
+      [27, 4],
+    ],
+    width: 2.6,
+    height: 0.5,
+    ladders: 2,
+    stairs: "left",
+  });
   built = buildTown(d);
   block([-157, 0], "downtown", "paving");
   block([-157, 84], "old-town");
