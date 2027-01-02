@@ -16,7 +16,7 @@ import type { Engine } from "@/core/engine/Engine";
 import type { InsideSpace } from "@/core/engine/Inside";
 import { PlaceTool } from "@/core/engine/PlaceTool";
 import { removeSelection } from "@/core/engine/remove";
-import { LIFT_SIZE, partRing, stairSize } from "@/core/geometry/interior";
+import { LIFT_SIZE, liftTurn, partRing, stairSize } from "@/core/geometry/interior";
 import { dist } from "@/core/geometry/poly";
 import { town, ui } from "@/core/store";
 import { duplicatePart, turnPart } from "./actions";
@@ -122,8 +122,13 @@ export class InsideSelectTool implements Tool {
         const o = part as Stairs;
         return space.block(to, stairSize(o.kind, space.storey.h), o.ry);
       }
-      case "lifts":
-        return space.block(to, [LIFT_SIZE, LIFT_SIZE], (part as Lift).ry);
+      case "lifts": {
+        const o = {
+          ...(part as Lift),
+          ...space.block(to, [LIFT_SIZE, LIFT_SIZE], (part as Lift).ry),
+        };
+        return { x: o.x, z: o.z, ry: liftTurn(space.b, o) };
+      }
     }
   }
 

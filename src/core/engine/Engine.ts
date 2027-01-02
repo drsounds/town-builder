@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import type { AppRegistry } from "../apps/registry";
 import type { Tool, ToolPointer } from "../apps/types";
-import { PlaySession } from "../play/PlayMode";
+import { isTouch } from "../play/Input";
+import { playHud, PlaySession } from "../play/PlayMode";
 import {
   isDrawing,
   leaveInside,
@@ -97,12 +98,29 @@ export class Engine {
     on(el, "pointermove", this.move);
     on(el, "pointerup", this.up);
     on(el, "pointercancel", this.cancel);
-    on(el, "pointerleave", () => this.overlay.marker(null));
+    on(el, "pointerleave", () => {
+      this.overlay.marker(null);
+      this.mouse = null;
+    });
     on(el, "wheel", this.wheel, { passive: false });
     on(el, "contextmenu", (e) => e.preventDefault());
     // The middle button would start the browser's own scrolling.
     on(el, "mousedown", (e) => {
       if (e.button === 1) e.preventDefault();
+    });
+    on(el, "mousedown", (e) => {
+      if (e.button === 2) this.play?.holdJump(true);
+    });
+    on(window, "mouseup", (e) => {
+      if (e.button === 2) this.play?.holdJump(false);
+    });
+    const lock = () => this.lookChanged();
+    const refused = () => this.lookRefused();
+    document.addEventListener("pointerlockchange", lock);
+    document.addEventListener("pointerlockerror", refused);
+    this.unsubscribe.push(() => {
+      document.removeEventListener("pointerlockchange", lock);
+      document.removeEventListener("pointerlockerror", refused);
     });
     on(window, "keydown", this.key);
     on(window, "keyup", (e) => {
@@ -309,17 +327,70 @@ export class Engine {
       this.camera.fov = 62;
       // From inside a building, a walk starts on that floor.
       const start =
-        inside && mode === "walk"
+        inside && (mode === "walk" || mode === "fps")
           ? this.view.startInside(inside.id, inside.level, this.rig.target)
           : null;
       this.play = new PlaySession(this.scene, this.camera, this.view, mode, this.rig.target, start);
     }
     void was;
     this.camera.updateProjectionMatrix();
+    // A car that was entered in first person keeps the mouse.
+    if (mode === "fps") this.lockMouse();
+    else if (mode !== "drive" || was !== "fps") this.freeMouse();
   }
 
   useCar = () => this.play?.useCar();
-  ride = (by: 1 | -1) => this.play?.ride(by);
+  ride = (stop: number) => this.play?.ride(stop);
+
+  // ---------- the mouse in first person ----------
+
+  /** The page may not hide the mouse, as in some frames: then it looks around where it is. */
+  private unlockable = false;
+  /** When the mouse was let go, since the same Escape shouldn't also leave the town. */
+  private freed = 0;
+  /** Where the visible mouse is on the canvas, from -1 to 1. */
+  private mouse: number | null = null;
+
+  private get locked() {
+    return document.pointerLockElement === this.renderer.domElement;
+  }
+  /** Hides the mouse and lets it look around, as in a shooter. */
+  private lockMouse() {
+    if (isTouch() || this.locked) return;
+    const el = this.renderer.domElement;
+    if (!el.requestPointerLock) return this.lookRefused();
+    try {
+      // Older browsers return nothing and tell with an event.
+      const asked = el.requestPointerLock() as Promise<void> | undefined;
+      asked?.catch(() => {});
+    } catch {
+      this.lookRefused();
+    }
+  }
+  private freeMouse() {
+    playHud.patch({ looking: false });
+    if (this.locked) document.exitPointerLock();
+  }
+  private everLocked = false;
+  private lookChanged() {
+    if (this.locked) {
+      this.everLocked = true;
+      this.unlockable = false;
+    } else this.freed = performance.now();
+    playHud.patch({ looking: this.locked });
+  }
+  private lookRefused() {
+    // Right after Escape, browsers refuse for a moment. That isn't for good.
+    if (this.everLocked || this.play?.mode !== "fps") return;
+    this.unlockable = true;
+    playHud.patch({ looking: true });
+  }
+  /** With a visible mouse, the edges of the picture keep the view turning. */
+  private edgeTurn(dt: number) {
+    if (!this.unlockable || this.mouse === null || this.play?.mode !== "fps") return;
+    const over = Math.max(0, Math.abs(this.mouse) - 0.7) / 0.3;
+    this.play.look(Math.sign(this.mouse) * over * 550 * dt, 0);
+  }
 
   /** Moves the build camera to show the whole town. */
   frameTown() {
@@ -394,6 +465,7 @@ export class Engine {
     this.weather(passed);
     this.view.materials.flow(now / 1000);
     if (this.play) {
+      this.edgeTurn(dt);
       this.play.update(dt);
       this.sky.follow(this.camera, this.play.focus, 90, dt, false);
     } else {
@@ -494,6 +566,7 @@ export class Engine {
     }
     if (this.play) {
       this.drag = { id: e.pointerId, kind: "look", x: e.clientX, y: e.clientY };
+      if (e.pointerType === "mouse" && this.play.mode === "fps") this.lockMouse();
       return;
     }
     if (this.fingers.size === 2) {
@@ -529,7 +602,16 @@ export class Engine {
       finger.y = e.clientY;
     }
     if (this.play) {
-      if (this.drag?.id === e.pointerId) this.play.look(dx, dy);
+      const first = this.play.mode === "fps";
+      if (this.locked) {
+        // Some browsers report a wild jump now and then.
+        if (Math.hypot(e.movementX, e.movementY) < 400)
+          this.play.look(e.movementX * 0.55, e.movementY * 0.55);
+      } else if (first && this.unlockable && e.pointerType === "mouse") {
+        const r = this.renderer.domElement.getBoundingClientRect();
+        this.mouse = ((e.clientX - r.left) / r.width) * 2 - 1;
+        this.play.look(e.movementX * 0.8, e.movementY * 0.8);
+      } else if (this.drag?.id === e.pointerId) this.play.look(dx * (first ? 1.3 : 1), dy);
       return;
     }
     if (this.gizmo.dragging) return;
@@ -612,7 +694,7 @@ export class Engine {
 
   private wheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (this.play) return;
+    if (this.play) return this.play.wheel(-e.deltaY);
     // With Shift held, which keeps a tool on, browsers turn the wheel sideways.
     const delta = e.deltaY || (e.shiftKey ? e.deltaX : 0);
     this.rig.zoom(
@@ -623,7 +705,10 @@ export class Engine {
 
   private key = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
-    if (e.code === "Escape" && this.play) return ui.patch({ mode: "build" });
+    if (e.code === "Escape" && this.play) {
+      if (this.locked || performance.now() - this.freed < 300) return;
+      return ui.patch({ mode: "build" });
+    }
     if (this.play) return;
     if (e.key === "Shift") {
       ui.patch({ shift: true });
@@ -677,6 +762,7 @@ export class Engine {
 
   dispose() {
     this.stop = true;
+    this.freeMouse();
     this.play?.dispose();
     this.resize.disconnect();
     for (const u of this.unsubscribe) u();

@@ -43,9 +43,9 @@ Select a building and press **Model inside** to work on its floors. It is option
 
 Switch floors with the arrows at the top, or Page Up and Page Down. “Low walls” shows the walls cut low. R turns furniture before you place it.
 
-In Walk you can go in through the doors, climb the stairs and ride the elevators, with the Up and Down buttons or E and Q.
+In Walk and FPS you can go in through the doors, climb the stairs and ride the elevators. The cabin comes when you stand at its door. Inside, tap a floor, press its number, or choose one with the wheel and press E. An elevator turns its doors away from walls by itself.
 
-**Testing the town:** Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
+**Testing the town:** FPS (see below), Walk (swim up to a jetty's ladder or stairs to get out of the water), Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
 ## Time, seasons and weather
 
@@ -71,6 +71,20 @@ Dragging with one finger or the left mouse button always moves the view, whichev
 - **Straight angles:** hold Alt while drawing lines, for steps of 15 degrees.
 
 When no tool is on, a click or tap picks what is under it and switches to Select, whichever tool was picked.
+
+### First person (FPS)
+
+Moves as in Half-Life or Counter-Strike: you gain and lose speed, and steer a little in the air.
+
+| Control                   | What it does                                         |
+| ------------------------- | ---------------------------------------------------- |
+| Mouse                     | Looks around. Escape frees it, a click takes it back |
+| WASD, Shift, C            | Walk, go slowly, crouch                              |
+| Right mouse button, Space | Jump                                                 |
+| E                         | Use: send the elevator, get in or out of a car       |
+| V                         | Changes to Walk, from behind, and back               |
+
+On a phone: the stick walks, a drag looks around, and there are buttons for Jump, Crouch, cars and floors.
 
 ## Files
 

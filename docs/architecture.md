@@ -60,7 +60,11 @@ A `Building` can hold an `interior`: one level per floor, with walls, openings, 
 - `furniture.ts` is the catalogue of furniture.
 - `engine/Inside.ts` maps pointers to the floor being edited and snaps to its walls. `PlaceTool` is the base for tools that place one thing with a tap.
 - Apps with `"scope": "inside"` in their manifest take the toolbar's place while `ui.inside` is set. Shortcuts only have to be unique within a scope.
-- `play/Lift.ts` runs the elevators in Walk.
+- `play/Lift.ts` runs the elevators in Walk and FPS, and `liftTurn` in `interior.ts` keeps their doors clear of walls.
+
+## First person
+
+The `fps` mode is the same `PlaySession` as Walk with another camera and another way to move (`glide` in `Player.ts`). The engine hides the mouse with pointer lock. Where a page may not, as in some frames, the mouse looks around while it is visible, and the edges of the picture keep the view turning.
 
 ## Time, seasons and weather
 

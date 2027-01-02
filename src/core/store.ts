@@ -138,7 +138,7 @@ export type Selection =
   | { kind: "inside"; id: string }
   | null;
 
-export type PlayMode = "build" | "walk" | "drive" | "fly";
+export type PlayMode = "build" | "walk" | "fps" | "drive" | "fly";
 
 /** Whether a drag uses the tool: for one drawing, until turned off, or not at all. */
 export type Armed = "off" | "once" | "keep";

@@ -16,9 +16,15 @@ export const playHud = new Store<{
   speed: number;
   canEnter: boolean;
   driving: boolean;
-  /** In an elevator: whether there are floors above and below. */
-  lift: "up" | "down" | "both" | null;
-}>({ speed: 0, canEnter: false, driving: false, lift: null });
+  /** In an elevator: its floors (numbered from `first`), where it is, and where E sends it. */
+  lift: { first: number; floors: number; at: number; pick: number } | null;
+  /** First person: whether the mouse looks around without a button. */
+  looking: boolean;
+}>({ speed: 0, canEnter: false, driving: false, lift: null, looking: false });
+
+/** Eyes above the feet. */
+const EYES = { stand: 1.62, crouch: 1 };
+const NEAR = { usual: 0.3, first: 0.1 };
 
 /** Runs the town: on foot, behind the wheel, or flying through walls. */
 export class PlaySession {
@@ -38,6 +44,11 @@ export class PlaySession {
   private camTilt = 0.28;
   private idleLook = 0;
   private near = false;
+  /** How you walk when you aren't in a car. */
+  private foot: "walk" | "fps" = "walk";
+  private eyes = EYES.stand;
+  /** The stop chosen with the wheel, until the elevator leaves. */
+  private picked: number | null = null;
   private readonly eye = new THREE.Vector3();
   private fresh = true;
   private readonly lamps: THREE.Vector3[];
@@ -54,6 +65,7 @@ export class PlaySession {
     start: THREE.Vector3 | null = null,
   ) {
     this.mode = mode;
+    if (mode === "fps") this.foot = "fps";
     const doc = town.get();
     this.world = new World(view);
     this.world.lifts = view.lifts().map((l) => new Lift(l, view.materials.get("kit")));
@@ -111,14 +123,21 @@ export class PlaySession {
       this.camYaw = -Math.atan2(look.z, look.x);
       this.camTilt = -Math.asin(look.y);
     }
+    if (mode === "fps") this.camTilt = 0;
     this.setTraffic(doc.settings.traffic);
     this.input.onKey = (code) => {
-      if (this.lift && (code === "KeyE" || code === "KeyQ")) this.ride(code === "KeyE" ? 1 : -1);
-      else if (code === "KeyE" && this.mode !== "fly") this.useCar();
-      if (code === "KeyV") this.near = !this.near;
+      if (code === "KeyE") this.use();
+      const { lift } = this;
+      if (lift && code === "KeyQ") this.ride(lift.stop - 1);
+      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+      if (lift && digit) this.ride(+digit[1] - 1 - lift.spec.from);
+      if (code === "KeyV") {
+        if (this.car) this.near = !this.near;
+        else if (this.mode !== "fly") this.setMode(this.mode === "fps" ? "walk" : "fps");
+      }
       if (code === "KeyR") this.car?.rescue();
       if (code === "KeyF")
-        this.setMode(this.mode === "fly" ? (this.car ? "drive" : "walk") : "fly");
+        this.setMode(this.mode === "fly" ? (this.car ? "drive" : this.foot) : "fly");
     };
   }
 
@@ -158,7 +177,12 @@ export class PlaySession {
       this.camTilt = 0.28;
       this.fresh = true;
     }
-    if (mode === "walk" && this.car) this.leave();
+    if (mode === "walk" || mode === "fps") {
+      if (this.car) this.leave();
+      if (mode !== this.foot || mode === "fps") this.camTilt = mode === "fps" ? 0 : 0.28;
+      this.foot = mode;
+      this.fresh = true;
+    }
     if (mode === "drive" && !this.car) {
       const own = [...this.parked][0];
       if (own) this.enter(own);
@@ -172,7 +196,8 @@ export class PlaySession {
     if (this.car) {
       if (Math.abs(this.car.speed) > 6) return;
       this.leave();
-      this.mode = "walk";
+      this.mode = this.foot;
+      if (this.foot === "fps") this.camTilt = 0;
     } else {
       const v = this.reachable();
       if (!v) return;
@@ -184,10 +209,39 @@ export class PlaySession {
 
   /** The elevator the player stands in. */
   private get lift(): Lift | undefined {
-    if (this.car || this.mode !== "walk") return undefined;
-    return this.world.lifts.find((l) => l.holds(this.player.position));
+    if (this.car || this.mode === "fly") return undefined;
+    const l = this.world.liftWith(this.player.position);
+    return l && l.spec.stops.length > 1 ? l : undefined;
   }
-  ride = (by: 1 | -1) => this.lift?.go(by);
+  /** Sends the elevator to one of its stops. */
+  ride = (stop: number) => {
+    this.picked = null;
+    this.lift?.goTo(stop);
+  };
+  /** Where E sends the elevator: the chosen floor, else the next one up, and down again at the top. */
+  private pick(l: Lift) {
+    return this.picked ?? (l.stop + 1 < l.spec.stops.length ? l.stop + 1 : 0);
+  }
+  /** The wheel chooses a floor in an elevator. */
+  wheel(by: number) {
+    const { lift } = this;
+    if (lift && by)
+      this.picked = THREE.MathUtils.clamp(
+        (this.picked ?? lift.stop) + Math.sign(by),
+        0,
+        lift.spec.stops.length - 1,
+      );
+  }
+
+  /** E: the elevator you stand in, else the car next to you. */
+  use = () => {
+    const { lift } = this;
+    if (lift) this.ride(this.pick(lift));
+    else if (this.mode !== "fly") this.useCar();
+  };
+  holdJump(on: boolean) {
+    this.input.mouseJump = on && this.mode === "fps";
+  }
 
   private reachable(): Vehicle | null {
     let best: Vehicle | null = null;
@@ -255,10 +309,11 @@ export class PlaySession {
     else this.idleLook = Math.max(0, this.idleLook - dt);
     this.camYaw -= lx * 0.0045;
     const fly = this.mode === "fly";
+    const first = this.mode === "fps";
     this.camTilt = THREE.MathUtils.clamp(
       this.camTilt + ly * 0.004,
-      fly || this.near ? -1.45 : -0.35,
-      1.35,
+      first ? -1.5 : fly || this.near ? -1.45 : -0.35,
+      first ? 1.5 : 1.35,
     );
 
     this.traffic.step(dt, this.obstacles());
@@ -281,7 +336,7 @@ export class PlaySession {
       }
     } else {
       const [c, s] = [Math.cos(this.camYaw), Math.sin(this.camYaw)];
-      for (const l of this.world.lifts) l.step(dt, this.player.position);
+      this.world.runLifts(dt, this.player.position);
       // Forward is (c, -s) on the ground, right is (s, c).
       this.player.step(
         dt,
@@ -291,6 +346,7 @@ export class PlaySession {
         this.input.jump,
         this.world,
         cars,
+        first ? { yaw: this.camYaw, slow: this.input.slow, crouch: this.input.crouch } : undefined,
       );
     }
     this.follow(dt);
@@ -298,9 +354,19 @@ export class PlaySession {
     const speed = Math.round(Math.abs(this.car?.speed ?? 0) * 3.6);
     const canEnter = !fly && !this.car && !!this.reachable();
     const cab = this.lift;
-    const last = (cab?.spec.stops.length ?? 1) - 1;
-    const lift = !cab || !last ? null : cab.stop === 0 ? "up" : cab.stop === last ? "down" : "both";
-    playHud.patch({ speed, canEnter, driving: !!this.car, lift });
+    if (!cab) this.picked = null;
+    const lift = cab
+      ? {
+          first: cab.spec.from + 1,
+          floors: cab.spec.stops.length,
+          at: cab.at,
+          pick: this.pick(cab),
+        }
+      : null;
+    const was = playHud.get().lift;
+    const same = lift && was && was.first === lift.first && was.floors === lift.floors;
+    const still = same && was.at === lift.at && was.pick === lift.pick;
+    playHud.patch({ speed, canEnter, driving: !!this.car, lift: still ? was : lift });
   }
 
   private shine() {
@@ -337,18 +403,36 @@ export class PlaySession {
     this.camera.lookAt(this.eye.x + dir.x, this.eye.y + dir.y, this.eye.z + dir.z);
   }
 
+  /** The camera's lens: wide and close in first person. */
+  private lens() {
+    const { camera } = this;
+    const first = this.mode === "fps";
+    const near = first ? NEAR.first : NEAR.usual;
+    // Upright phones see more up and down, or the sides would be too tight.
+    const fov = !first ? 62 : camera.aspect < 1 ? 86 : 72;
+    if (camera.near === near && camera.fov === fov) return;
+    camera.near = near;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+
   private follow(dt: number) {
+    this.lens();
     if (this.mode === "fly") return;
     const body = this.car ? this.car.position : this.player.position;
-    const head = new THREE.Vector3(body.x, body.y + (this.car ? 1.5 : 1.55), body.z);
+    const first = this.mode === "fps";
+    const eyes = this.player.crouched ? EYES.crouch : EYES.stand;
+    this.eyes += (eyes - this.eyes) * (1 - Math.exp(-dt * 14));
+    const up = this.car ? 1.5 : first ? this.eyes : 1.55;
+    const head = new THREE.Vector3(body.x, body.y + up, body.z);
     const c = Math.cos(this.camTilt);
     const dir = new THREE.Vector3(
       Math.cos(this.camYaw) * c,
       -Math.sin(this.camTilt),
       -Math.sin(this.camYaw) * c,
     );
-    this.player.mesh.visible = !this.car && !this.near;
-    if (this.near) {
+    this.player.mesh.visible = !this.car && !first;
+    if (first || (this.car && this.near)) {
       if (this.car) head.y -= 0.1;
       this.camera.position.copy(head);
       this.camera.lookAt(head.clone().add(dir));
@@ -373,11 +457,12 @@ export class PlaySession {
   dispose() {
     this.scene.remove(this.root);
     this.input.dispose();
+    this.camera.near = NEAR.usual;
     for (const l of this.world.lifts) l.dispose();
     this.world.dispose();
     for (const g of this.carGeometry.values()) g.dispose();
     this.player.mesh.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    playHud.set({ speed: 0, canEnter: false, driving: false, lift: null });
-    touchPad.set({ x: 0, y: 0, jump: false, brake: false });
+    playHud.set({ speed: 0, canEnter: false, driving: false, lift: null, looking: false });
+    touchPad.set({ x: 0, y: 0, jump: false, brake: false, crouch: false });
   }
 }

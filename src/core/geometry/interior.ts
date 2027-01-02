@@ -123,7 +123,7 @@ export const stairSize = (kind: StairKind, rise: number): V2 => {
 export const LIFT_SIZE = 1.9;
 const LIFT_DOOR = 1.05;
 
-const serves = (l: Lift, level: number) => level >= l.from && level <= l.to;
+const serves = (l: Pick<Lift, "from" | "to">, level: number) => level >= l.from && level <= l.to;
 
 /** Where a part stands, for outlines and for telling what lies on it. */
 export const partRing = (b: Building, list: PartList, p: PartOf[PartList]): Ring => {
@@ -177,6 +177,35 @@ export const wallLines = (b: Building, level: number): WallLine[] => {
   for (const l of b.interior?.lifts ?? [])
     if (serves(l, level)) for (const [p, q] of sides(partRing(b, "lifts", l))) inner(p, q);
   return out.filter((w) => dist(w.a, w.b) > 0.05);
+};
+
+/**
+ * The way an elevator turns its doors: as asked, unless they would open into a
+ * wall where another side is free. Nobody could get in there.
+ */
+export const liftTurn = (b: Building, l: Omit<Lift, "id"> & { id?: string }): number => {
+  const others = { ...(b.interior ?? emptyInterior()) };
+  others.lifts = others.lifts.filter((o) => o.id !== l.id);
+  const floors = storeysOf(b)
+    .map((s, level) => ({ room: innerRing(s), level }))
+    .filter(({ level }) => serves(l, level))
+    .map((f) => ({ ...f, lines: wallLines({ ...b, interior: others }, f.level) }));
+  const blocked = (ry: number) => {
+    const [p, q] = [LIFT_SIZE / 2 + 0.05, LIFT_SIZE / 2 + 0.75].map((x) =>
+      fromPart({ ...l, ry }, [x, 0]),
+    );
+    const cross = (a: V2, c: V2) => {
+      const side = (u: V2, v: V2, w: V2) =>
+        (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+      return side(p, q, a) * side(p, q, c) < 0 && side(a, c, p) * side(a, c, q) < 0;
+    };
+    return floors.filter(
+      ({ room, lines }) => !inRing(q, room) || lines.some((w) => cross(w.a, w.b)),
+    ).length;
+  };
+  const turns = [0, 2, 1, 3].map((k) => l.ry + (k * Math.PI) / 2);
+  const counts = turns.map(blocked);
+  return turns[counts.indexOf(Math.min(...counts))];
 };
 
 /** The closest wall, how far its face is, and the way from it to the point. */
@@ -602,11 +631,17 @@ export const cabMesh = (color: string) => {
   return k.m;
 };
 /** Closed doors, as they look on floors where the cabin isn't. */
-export const liftDoorMesh = () => {
+const liftDoorMesh = () => {
   const k = new Kit();
   const x = LIFT_SIZE / 2;
   for (const z of [-1, 1])
     k.box("#b4babd", x, 0, (z * LIFT_DOOR) / 4, 0.05, 2.12, LIFT_DOOR / 2 - 0.01);
+  return k.m;
+};
+/** One of the two sliding leaves of a door that runs, in the middle of the opening. */
+export const liftLeafMesh = () => {
+  const k = new Kit();
+  k.box("#b4babd", 0, 0, 0, 0.05, 2.12, LIFT_DOOR / 2 - 0.01);
   return k.m;
 };
 const liftPanel = () => {

@@ -40,7 +40,13 @@ export const nodeName = (o: TownObject) =>
   o.type === "spawn" ? spawnName(o.name) : o.name || o.type;
 
 /** An elevator for Walk: from its own space to the world, and its floors. */
-export type LiftSpec = { matrix: THREE.Matrix4; color: string; stops: number[] };
+export type LiftSpec = {
+  matrix: THREE.Matrix4;
+  color: string;
+  stops: number[];
+  /** The building's floor at the first stop. */
+  from: number;
+};
 
 /** Shows the town document in 3D and rebuilds only what an edit touched. */
 export class TownView {
@@ -233,6 +239,7 @@ export class TownView {
           .setPosition(l.x, 0, l.z)
           .premultiply(node.matrix),
         color: l.color,
+        from: l.from,
         stops: storeys.slice(l.from, l.to + 1).map((s) => floorOf(s)),
       }));
     });
