@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildTown } from "../geometry/buildTown";
+import { rectFootprint } from "../geometry/buildings";
 import { sampleTown } from "./sample";
 import { addRoad } from "./roadOps";
 import { autoBuild } from "./objectOps";
@@ -46,6 +47,29 @@ test("bad files are refused, bad parts are dropped", () => {
   expect(doc.nodes.a.z).toBe(0);
   expect(Object.keys(doc.edges)).toEqual([]);
   expect(doc.objects.length).toBe(1);
+});
+
+test("buildings saved before there were forms open as straight ones", () => {
+  const { doc } = readTown({
+    format: "town-builder",
+    version: 1,
+    objects: [
+      { id: "b", type: "building", style: "glass", floors: 9, footprint: rectFootprint(9, 9) },
+      {
+        id: "c",
+        type: "building",
+        style: "spaceage",
+        form: "saucer",
+        footprint: [
+          [0, 0],
+          [9, 0],
+          [0, 9],
+        ],
+      },
+    ],
+  });
+  expect(doc.objects[0]).toMatchObject({ style: "glass", form: "block", accent: "#35e0ff" });
+  expect(doc.objects[1]).toMatchObject({ style: "spaceage", form: "saucer" });
 });
 
 test("raising the ground takes the streets along", () => {

@@ -4,15 +4,15 @@ import { IDENTITY, type Building, type NewObject, type V2 } from "@/core/doc/typ
 import type { Engine } from "@/core/engine/Engine";
 import { yawOf, type Snap } from "@/core/engine/Snapper";
 import { StrokeTool, type StrokePoint } from "@/core/engine/StrokeTool";
-import { buildingMesh, FLOOR_H, rectFootprint } from "@/core/geometry/objects";
+import { buildingMesh, FLOOR_H, rectFootprint } from "@/core/geometry/buildings";
 import type { P3 } from "@/core/geometry/MeshBuilder";
 import { area, centroid, dist, dot, perp, project, union } from "@/core/geometry/poly";
 import { town, ui } from "@/core/store";
 import { buildingSettings, nextLook } from "./settings";
 
 const look = () => {
-  const { style, floors, roof, shop, color, roofColor } = buildingSettings.get();
-  return { style, floors, roof, shop, color, roofColor };
+  const { style, form, floors, roof, shop, color, roofColor, accent } = buildingSettings.get();
+  return { style, form, floors, roof, shop, color, roofColor, accent };
 };
 const building = (x: number, z: number, ry: number, footprint: V2[]): NewObject => ({
   ...IDENTITY,
@@ -102,12 +102,13 @@ class RectTool implements Tool {
         [p[0], top, p[1]],
       ]);
     const tris: P3[] = [];
-    ring.forEach((a, i) => {
-      const b = ring[(i + 1) % ring.length];
-      const q = (k: V2, h: number): P3 => [k[0], h, k[1]];
-      tris.push(q(a, y), q(b, y), q(b, top), q(a, y), q(b, top), q(a, top));
-    });
-    overlay.polygon(tris, o.color, 0.35);
+    const [c, s] = [Math.cos(o.ry), Math.sin(o.ry)];
+    for (const [key, { positions: p }] of buildingMesh({ ...o, id: "" } as Building).parts) {
+      if (key === "plinth") continue;
+      for (let i = 0; i < p.length; i += 3)
+        tris.push([o.x + p[i] * c + p[i + 2] * s, y + p[i + 1], o.z - p[i] * s + p[i + 2] * c]);
+    }
+    overlay.polygon(tris, o.color, 0.3);
     ui.patch({
       hint: `${dist(ring[0], ring[1]).toFixed(1)} × ${dist(ring[1], ring[2]).toFixed(1)} m · ${o.floors} floors`,
     });

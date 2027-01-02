@@ -6,11 +6,13 @@ export const buildingSettings = new Store<
   BuildingLook & { vary: boolean; outline: "rect" | "polygon" }
 >({
   style: "brick",
+  form: "block",
   floors: 4,
   roof: "flat",
   shop: true,
   color: PALETTES.brick.walls[0],
   roofColor: PALETTES.brick.roofs[0],
+  accent: "#35e0ff",
   vary: true,
   outline: "rect",
 });
@@ -21,6 +23,6 @@ export const pickStyle = (style: BuildingStyle) =>
 export const nextLook = () => {
   const s = buildingSettings.get();
   if (!s.vary) return;
-  const { color, roofColor, floors } = randomLook(s.style, Math.random);
-  buildingSettings.patch({ color, roofColor, floors });
+  const { color, roofColor, accent, floors } = randomLook(s.style, Math.random);
+  buildingSettings.patch({ color, roofColor, accent, floors });
 };

@@ -12,13 +12,14 @@ import {
   type Ring,
 } from "../geometry/poly";
 import { edgeLevel, nodePos } from "../geometry/network";
-import { rectFootprint } from "../geometry/objects";
+import { rectFootprint } from "../geometry/buildings";
 import { yawOf } from "../engine/Snapper";
 import {
   IDENTITY,
   newId,
   ROAD_TYPES,
   type Building,
+  type BuildingForm,
   type BuildingStyle,
   type NewObject,
   type RoofType,
@@ -50,12 +51,21 @@ export const footprintWorld = (b: Building): Ring => {
 
 export type BuildingLook = Pick<
   Building,
-  "style" | "floors" | "roof" | "shop" | "color" | "roofColor"
+  "style" | "form" | "floors" | "roof" | "shop" | "color" | "roofColor" | "accent"
 >;
 
 export const PALETTES: Record<
   BuildingStyle,
-  { walls: string[]; roofs: string[]; floors: [number, number]; roof: RoofType[] }
+  {
+    walls: string[];
+    roofs: string[];
+    floors: [number, number];
+    roof: RoofType[];
+    /** Neon and trim. Only the styles of the future have them. */
+    accents?: string[];
+    /** Shapes that "Vary" and "Fill" pick from; straight walls if left out. */
+    forms?: BuildingForm[];
+  }
 > = {
   brick: {
     walls: ["#b5654a", "#a65440", "#c98a62", "#8f4f42"],
@@ -93,9 +103,41 @@ export const PALETTES: Record<
     floors: [1, 2],
     roof: ["gable", "hip"],
   },
+  futuristic: {
+    walls: ["#eef3f6", "#c9d6df", "#dfe6e2", "#8fa6b8"],
+    roofs: ["#5d6f7d", "#39464f", "#b9c6ce"],
+    floors: [9, 20],
+    roof: ["flat", "spire", "dome"],
+    accents: ["#35e0ff", "#7dffcf", "#8f9bff", "#ffffff"],
+    forms: ["twist", "taper", "steps", "dome", "taper", "twist"],
+  },
+  retrofuture: {
+    walls: ["#c9a46a", "#5fa39a", "#b9c0c4", "#b5533f", "#d8cfae"],
+    roofs: ["#a8402f", "#2f6f73", "#8d6a34", "#70787e"],
+    floors: [5, 12],
+    roof: ["spire", "dome"],
+    accents: ["#ffb02e", "#ff5a36", "#6dff9a", "#4fd1ff"],
+    forms: ["rocket", "steps", "taper", "saucer", "block"],
+  },
+  cyberpunk: {
+    walls: ["#6d7590", "#5f747e", "#7d6a84", "#7b7f85"],
+    roofs: ["#2b2f3a", "#3a3436"],
+    floors: [8, 20],
+    roof: ["flat", "flat", "spire"],
+    accents: ["#ff2fa0", "#19e6ff", "#b04bff", "#ffe23a", "#3dff8b"],
+    forms: ["block", "steps", "pods", "pods", "taper"],
+  },
+  spaceage: {
+    walls: ["#f4efe2", "#f0d9b0", "#e9eef0", "#e8b9a0"],
+    roofs: ["#e4672e", "#2aa198", "#e0a92e", "#f4efe2", "#c9453a"],
+    floors: [2, 6],
+    roof: ["flat", "dome", "spire"],
+    accents: ["#ff7a2e", "#2fd0c0", "#ffc93c", "#ff5d73"],
+    forms: ["saucer", "dome", "block", "saucer", "steps"],
+  },
 };
 
-export type Mix = "downtown" | "old-town" | "houses" | "industry";
+export type Mix = "downtown" | "old-town" | "houses" | "industry" | "cyberpunk" | "future";
 export const MIXES: Record<
   Mix,
   {
@@ -139,6 +181,22 @@ export const MIXES: Record<
     gap: [4, 9],
     setback: 3,
   },
+  cyberpunk: {
+    label: "Cyberpunk",
+    styles: ["cyberpunk", "cyberpunk", "cyberpunk", "futuristic"],
+    width: [13, 22],
+    depth: [12, 17],
+    gap: [0, 2],
+    setback: 1.6,
+  },
+  future: {
+    label: "Space age",
+    styles: ["spaceage", "retrofuture", "futuristic"],
+    width: [14, 20],
+    depth: [14, 18],
+    gap: [3, 8],
+    setback: 3,
+  },
 };
 
 const between = (r: [number, number], rnd: () => number) => r[0] + (r[1] - r[0]) * rnd();
@@ -148,11 +206,13 @@ export const randomLook = (style: BuildingStyle, rnd: () => number): BuildingLoo
   const p = PALETTES[style];
   return {
     style,
+    form: p.forms ? pick(p.forms, rnd) : "block",
     floors: Math.round(between(p.floors, rnd)),
     roof: pick(p.roof, rnd),
     shop: style !== "house" && style !== "warehouse" && rnd() > 0.4,
     color: pick(p.walls, rnd),
     roofColor: pick(p.roofs, rnd),
+    accent: p.accents ? pick(p.accents, rnd) : "#35e0ff",
   };
 };
 

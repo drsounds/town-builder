@@ -197,7 +197,11 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
       </Row>
       {o.type === "building" && (
         <>
-          <BuildingFields value={o} onChange={set} />
+          <BuildingFields
+            value={o}
+            onChange={set}
+            onStyle={(style) => set({ ...randomLook(style, Math.random), floors: o.floors })}
+          />
           <div className="py-2">
             <Button onClick={() => set(randomLook(o.style, Math.random))}>Another look</Button>
           </div>
