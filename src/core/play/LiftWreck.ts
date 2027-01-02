@@ -108,10 +108,11 @@ export class LiftWreck {
   private readonly turn = new THREE.Quaternion();
   private readonly axis = new THREE.Vector3();
 
-  constructor(color: string, material: THREE.Material) {
+  constructor(color: string, material: (key: string) => THREE.Material) {
     const rnd = chance(4242);
     this.pieces = cabShards(color).map((s, i) => {
-      const mesh = new THREE.Mesh(litRoom(toGeometry(s.mesh.parts.get("kit")!)), material);
+      const [[key, part]] = s.mesh.parts;
+      const mesh = new THREE.Mesh(litRoom(toGeometry(part)), material(key));
       mesh.receiveShadow = true;
       this.heap.add(mesh);
       const [x, y] = [new THREE.Vector3(...s.along), new THREE.Vector3(...s.normal)];

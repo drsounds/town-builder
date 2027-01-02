@@ -103,16 +103,19 @@ export const PlayHud = ({ engine }: { engine: Engine }) => {
           {hud.lift && (
             <LiftPanel lift={hud.lift} touch={touch} onGo={engine.ride} onDo={engine.liftDo} />
           )}
-          {(hud.canEnter || hud.driving) && !hud.lift && mode !== "fly" && (
-            <TapButton
-              onTap={engine.useCar}
-              className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg"
-            >
-              {hud.driving ? <LogOut className="h-5 w-5" /> : <CarFront className="h-5 w-5" />}
-              {hud.driving ? "Get out" : "Get in"}
-              {!touch && <kbd className="opacity-70">E</kbd>}
-            </TapButton>
-          )}
+          {(hud.canEnter || hud.driving) &&
+            !hud.lift?.inside &&
+            !hud.lift?.reset &&
+            mode !== "fly" && (
+              <TapButton
+                onTap={engine.useCar}
+                className="ui-on pointer-events-auto flex h-12 items-center gap-2 rounded-full border px-4 text-[17px] shadow-lg"
+              >
+                {hud.driving ? <LogOut className="h-5 w-5" /> : <CarFront className="h-5 w-5" />}
+                {hud.driving ? "Get out" : "Get in"}
+                {!touch && <kbd className="opacity-70">E</kbd>}
+              </TapButton>
+            )}
           <div className="flex items-end gap-3">
             {hud.driving && mode !== "fly" && (
               <div

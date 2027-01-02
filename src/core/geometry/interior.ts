@@ -658,19 +658,34 @@ export const cabMesh = (color: string) => {
     k.box("#ffd23f", s / 2 - 0.3, 1.05 + i * 0.08, -s / 2 + 0.07, 0.05, 0.04, 0.02);
   return k.m;
 };
-/** Closed doors, as they look on floors where the cabin isn't. */
-const liftDoorMesh = () => {
+/** One of the two sliding leaves of an elevator's door, around z: glass in a steel frame. */
+export const liftLeafMesh = (x = 0, z = 0) => {
   const k = new Kit();
-  const x = LIFT_SIZE / 2;
-  for (const z of [-1, 1])
-    k.box("#b4babd", x, 0, (z * LIFT_DOOR) / 4, 0.05, 2.12, LIFT_DOOR / 2 - 0.01);
+  const [w, h, steel] = [LIFT_DOOR / 2 - 0.01, 2.12, "#b4babd"];
+  for (const side of [-1, 1]) k.box(steel, x, 0, z + side * (w / 2 - 0.025), 0.05, h, 0.05);
+  const [low, high] = [0.16, h - 0.07];
+  k.box(steel, x, 0, z, 0.05, low, w - 0.1).box(steel, x, high, z, 0.05, h - high, w - 0.1);
+  const r = w / 2 - 0.05;
+  const q: P3[] = [
+    [x, low, z - r],
+    [x, low, z + r],
+    [x, high, z + r],
+    [x, high, z - r],
+  ];
+  const tint: P3 = [0.62, 0.8, 0.88];
+  for (const d of [-1, 1])
+    for (const [a, b, c] of [
+      [0, 1, 2],
+      [0, 2, 3],
+    ])
+      k.m.facing("glass", [d, 0, 0], q[a], q[b], q[c], [0, 0], [1, 0], [1, 1], tint);
   return k.m;
 };
-/** One of the two sliding leaves of a door that runs, in the middle of the opening. */
-export const liftLeafMesh = () => {
-  const k = new Kit();
-  k.box("#b4babd", 0, 0, 0, 0.05, 2.12, LIFT_DOOR / 2 - 0.01);
-  return k.m;
+/** Closed doors, as they look on floors where the cabin isn't. */
+const liftDoorMesh = () => {
+  const m = new MeshBuilder();
+  for (const z of [-1, 1]) m.place(liftLeafMesh(LIFT_SIZE / 2, (z * LIFT_DOOR) / 4));
+  return m;
 };
 const liftPanel = () => {
   const k = new Kit();

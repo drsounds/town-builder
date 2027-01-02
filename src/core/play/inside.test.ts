@@ -61,7 +61,7 @@ const visit = (b: Building, start: V2, y = 0) => {
           from: l.from,
           stops: stops.slice(l.from, l.to + 1),
         },
-        new THREE.MeshBasicMaterial(),
+        () => new THREE.MeshBasicMaterial(),
       ),
   );
   const player = new Player({
@@ -262,6 +262,30 @@ test("a plunge from the ground goes up first, shatters the cabin, and a reset re
   lift.plunge();
   go([0, 0], 4);
   expect(lift.state).toBe("wreck");
+});
+
+test("an elevator breaks down for someone who only stands at its door", () => {
+  const { lift, player, world, go, stops, seen } = tower([3, 0]);
+  go([2, 0], 1);
+  expect(world.liftAtDoor(player.position)).toBe(lift);
+  lift.jam();
+  go([2, 0], 5);
+  expect(lift.state).toBe("stuck");
+  lift.reset();
+  // It comes back to whoever waits, and then falls without them.
+  go([2, 0], 6);
+  expect(lift.y).toBe(stops[0]);
+  // In the doorway you hold the doors.
+  go([1.1, 0], 1);
+  lift.plunge();
+  go([1.1, 0], 3);
+  expect(lift.blocked).toBe(true);
+  expect(lift.y).toBe(stops[0]);
+  go([2.2, 0], 15);
+  expect(seen).toEqual(["jam", "restart", "snap", "crash"]);
+  expect(player.position.y).toBeCloseTo(stops[0], 1);
+  go([8, 4], 4);
+  expect(world.liftAtDoor(player.position)).toBeUndefined();
 });
 
 test("elevators turn their doors away from walls, also in saved towns", () => {

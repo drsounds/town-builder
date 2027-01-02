@@ -39,6 +39,8 @@ export class Lift {
   private doom: { kind: "jam" | "snap"; y: number } | null = null;
   /** Seconds in the current state. */
   private since = 0;
+  /** Whether someone in the doorway keeps the doors from shutting. */
+  blocked = false;
   private readonly wreck: LiftWreck;
   /** The cabin's own colours, which its light dims. */
   private readonly colors: Float32Array;
@@ -47,8 +49,8 @@ export class Lift {
   private open = 1;
   private readonly cab = new THREE.Group();
   /** The two leaves of every floor's door, and of the cabin's own. */
-  private readonly doors: THREE.Mesh[][];
-  private readonly cabDoor: THREE.Mesh[];
+  private readonly doors: THREE.Group[][];
+  private readonly cabDoor: THREE.Group[];
   private readonly geometry: THREE.BufferGeometry[];
   private readonly back: THREE.Matrix4;
   private readonly front: THREE.Vector3;
@@ -58,7 +60,7 @@ export class Lift {
 
   constructor(
     readonly spec: LiftSpec,
-    material: THREE.Material,
+    material: (key: string) => THREE.Material,
   ) {
     this.y = spec.stops[0] ?? 0;
     this.mesh.matrixAutoUpdate = false;
@@ -67,17 +69,21 @@ export class Lift {
     this.front = new THREE.Vector3(1, 0, 0).transformDirection(spec.matrix);
     this.tall = new THREE.Vector3().setFromMatrixColumn(spec.matrix, 1).length();
     const cabin = litRoom(toGeometry(cabMesh(spec.color).parts.get("kit")!));
-    const leaf = litRoom(toGeometry(liftLeafMesh().parts.get("kit")!));
-    this.geometry = [cabin, leaf];
-    const make = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
-      const m = new THREE.Mesh(g, material);
+    const leaf = [...liftLeafMesh().parts].map(
+      ([key, part]) => [key, litRoom(toGeometry(part))] as const,
+    );
+    this.geometry = [cabin, ...leaf.map(([, g]) => g)];
+    const make = (g: THREE.BufferGeometry, parent: THREE.Object3D, key = "kit") => {
+      const m = new THREE.Mesh(g, material(key));
       m.receiveShadow = true;
       parent.add(m);
       return m;
     };
     const pair = (parent: THREE.Object3D, x: number, y: number) =>
       [-1, 1].map(() => {
-        const m = make(leaf, parent);
+        const m = new THREE.Group();
+        for (const [key, g] of leaf) make(g, m, key);
+        parent.add(m);
         m.position.set(x, y, 0);
         return m;
       });
@@ -252,6 +258,7 @@ export class Lift {
     if (!rides && !doom) this.target = this.doorWith(walker) ?? this.target;
     const inDoor =
       Math.abs(p.z) < 0.8 && Math.abs(p.x - LIFT_SIZE / 2) < 0.35 && Math.abs(p.y - this.y) < 1;
+    this.blocked = inDoor && !!doom && this.open > 0;
     const goal = doom ? doom.y : (this.spec.stops[this.target] ?? this.y);
     const gap = goal - this.y;
     const swing = dt / DOOR.seconds;
@@ -314,7 +321,7 @@ export class Lift {
       for (let i = 0; i < this.colors.length; i++) color.array[i] = this.colors[i] * glow;
       color.needsUpdate = true;
     }
-    const slide = (leaves: THREE.Mesh[], open: number) =>
+    const slide = (leaves: THREE.Group[], open: number) =>
       leaves.forEach((m, i) => (m.position.z = (i ? 1 : -1) * (DOOR.half / 2 + open * DOOR.slide)));
     slide(this.cabDoor, this.open);
     this.doors.forEach((d, i) =>
