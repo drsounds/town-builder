@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Draws bridges that climb over water and streets.",
   "kind": "tool",
+  "action": "Draw bridge",
   "order": 30,
   "shortcut": "Digit3"
 }

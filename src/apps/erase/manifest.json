@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Removes whatever it touches.",
   "kind": "tool",
+  "action": "Erase",
   "order": 110,
   "shortcut": "KeyX"
 }

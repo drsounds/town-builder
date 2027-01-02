@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Adds empty nodes, spawn points, basic 3D shapes and imported .glb models.",
   "kind": "tool",
+  "action": "Place object",
   "order": 100,
   "shortcut": "Digit0"
 }

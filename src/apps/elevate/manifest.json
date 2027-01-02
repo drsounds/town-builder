@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Raises, lowers, levels and smooths the ground with everything on it.",
   "kind": "tool",
+  "action": "Shape ground",
   "order": 90,
   "shortcut": "Digit9"
 }

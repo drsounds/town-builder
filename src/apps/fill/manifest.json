@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Sets what fills an enclosed block, or lines it with buildings.",
   "kind": "tool",
+  "action": "Fill block",
   "order": 60,
   "shortcut": "Digit6"
 }

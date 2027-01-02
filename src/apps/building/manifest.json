@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Draws buildings from their outline.",
   "kind": "tool",
+  "action": "Draw building",
   "order": 70,
   "shortcut": "Digit7"
 }

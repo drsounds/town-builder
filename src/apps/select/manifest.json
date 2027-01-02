@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Pick, move, turn and edit anything in the town.",
   "kind": "tool",
+  "action": "Move things",
   "order": 10,
   "shortcut": "Digit1"
 }

@@ -12,8 +12,8 @@ export type StrokeShape = "straight" | "curve" | "free" | "block" | "polygon";
 
 /**
  * Drawing by dragging or by tapping points, shared by everything made of
- * lines. Straight and curved strokes form a chain: each tap adds a piece, a
- * tap on the last point ends it. Polygons close on their first point.
+ * lines. A drag is one piece. Taps form a chain: each one adds a piece, a tap
+ * on the last point ends it. Polygons close on their first point.
  */
 export abstract class StrokeTool implements Tool {
   protected chain: StrokePoint[] = [];
@@ -34,7 +34,7 @@ export abstract class StrokeTool implements Tool {
     this.commit([...points, points[0]], false);
   }
 
-  get drawing() {
+  get busy() {
     return this.chain.length > 0;
   }
 
@@ -121,6 +121,7 @@ export abstract class StrokeTool implements Tool {
     const points = this.path(s);
     const joined = !fresh;
     this.commit(points, joined);
+    if (fresh) return this.reset();
     const [a, b] = points.slice(-2);
     this.dir = [b.x - a.x, b.z - a.z];
     this.chain = [s];
@@ -145,8 +146,8 @@ export abstract class StrokeTool implements Tool {
 
   private aim(p: ToolPointer): StrokePoint {
     const from = this.chain[this.chain.length - 1];
-    if (p.shift && from && this.shape() !== "block") {
-      // Shift: 15 degree steps from the last point.
+    if (p.alt && from && this.shape() !== "block") {
+      // Alt: 15 degree steps from the last point.
       const d: V2 = [p.point.x - from.x, p.point.z - from.z];
       const step = Math.PI / 12;
       const a = Math.round(Math.atan2(d[1], d[0]) / step) * step;

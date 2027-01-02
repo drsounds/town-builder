@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Draws streets with raised sidewalks, on the ground, as skyroads or underground.",
   "kind": "tool",
+  "action": "Draw street",
   "order": 20,
   "shortcut": "Digit2"
 }

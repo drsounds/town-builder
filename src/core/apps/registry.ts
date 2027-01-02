@@ -23,6 +23,7 @@ export class AppRegistry {
       if (!/^\d+\.\d+\.\d+$/.test(m.version)) problems.push(`${m.id}: version must be x.y.z`);
       if (!m.name || !m.description) problems.push(`${m.id}: name and description are required`);
       if (m.kind === "tool" && !createTool) problems.push(`${m.id}: a tool needs createTool`);
+      if (m.kind === "tool" && !m.action) problems.push(`${m.id}: a tool needs an action`);
       if (m.shortcut) {
         const other = keys.get(m.shortcut);
         if (other) problems.push(`${m.id}: shortcut ${m.shortcut} is taken by ${other}`);
