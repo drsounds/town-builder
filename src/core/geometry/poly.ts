@@ -123,8 +123,53 @@ export const intersect = (a: MultiPoly, b: MultiPoly): MultiPoly =>
 export const subtract = (a: MultiPoly, b: MultiPoly): MultiPoly =>
   a.length && b.length ? attempt(() => polygonClipping.difference(clean(a), clean(b)), a) : a;
 
+const ringTouches = (r: Ring, box: Box) =>
+  r.some((a, i) => boxesTouch(boxOf([a, r[(i + 1) % r.length]]), box));
+
+const clipRing = (ring: Ring, box: Box): Ring => {
+  let out = ring;
+  for (const [axis, limit, sign] of [
+    [0, box.x0, 1],
+    [0, box.x1, -1],
+    [1, box.z0, 1],
+    [1, box.z1, -1],
+  ] as const) {
+    const inside = (p: V2) => (p[axis] - limit) * sign >= 0;
+    out = out.flatMap((b, i) => {
+      const a = out[(i + out.length - 1) % out.length];
+      const cut =
+        inside(a) === inside(b) ? [] : [lerp2(a, b, (limit - a[axis]) / (b[axis] - a[axis]))];
+      return inside(b) ? [...cut, b] : cut;
+    });
+  }
+  return out;
+};
+
+/**
+ * The part of a polygon that matters inside a box. Cutting hundreds of ground
+ * triangles with a whole coastline is slow, with the bit next to each it isn't.
+ */
+export const clipToBox = (poly: Ring[], box: Box): Ring[] | null => {
+  const room = { x0: box.x0 - 1, z0: box.z0 - 1, x1: box.x1 + 1, z1: box.z1 + 1 };
+  const corners: Ring = [
+    [room.x0, room.z0],
+    [room.x1, room.z0],
+    [room.x1, room.z1],
+    [room.x0, room.z1],
+  ];
+  if (!poly.some((r) => ringTouches(r, room)))
+    return inMulti(corners[0], [poly]) ? [corners] : null;
+  const [outer, ...holes] = poly.map((r) => clipRing(r, room));
+  return outer.length > 2 ? [outer, ...holes.filter((h) => h.length > 2)] : null;
+};
+
 /** A polyline with a width, as polygons with rounded bends. */
-export const strokePolygons = (points: V2[], width: number, roundEnds = true): MultiPoly => {
+export const strokePolygons = (
+  points: V2[],
+  width: number,
+  roundEnds = true,
+  sides = 10,
+): MultiPoly => {
   const h = width / 2;
   const parts: MultiPoly = [];
   for (let i = 0; i + 1 < points.length; i++) {
@@ -136,8 +181,8 @@ export const strokePolygons = (points: V2[], width: number, roundEnds = true): M
   points.forEach((p, i) => {
     if (!roundEnds && (i === 0 || i === points.length - 1)) return;
     const disc: Ring = [];
-    for (let k = 0; k < 10; k++) {
-      const t = ((k + 0.5) / 10) * Math.PI * 2;
+    for (let k = 0; k < sides; k++) {
+      const t = ((k + 0.5) / sides) * Math.PI * 2;
       disc.push([p[0] + Math.cos(t) * h, p[1] + Math.sin(t) * h]);
     }
     parts.push([disc]);

@@ -5,7 +5,7 @@ import { addRoad } from "./roadOps";
 import { autoBuild } from "./objectOps";
 import { sculpt } from "./terrainOps";
 import { fromBase64, readTown, toBase64, townInGlb } from "./townFile";
-import { emptyTown } from "./types";
+import { emptyTown, waterTown } from "./types";
 
 test("the sample town builds, and survives a save and load unchanged", () => {
   const d = sampleTown();
@@ -15,6 +15,19 @@ test("the sample town builds, and survives a save and load unchanged", () => {
   expect(d.objects.filter((o) => o.type === "building").length).toBeGreaterThan(40);
   for (const p of t.mesh.parts.values()) expect(p.positions.every(Number.isFinite)).toBe(true);
   expect(readTown(JSON.parse(JSON.stringify(d))).doc).toEqual(d);
+});
+
+test("drawn land survives a save and load, damaged land is dropped", () => {
+  const d = waterTown();
+  expect(readTown(JSON.parse(JSON.stringify(d))).doc).toEqual(d);
+  const ring = [
+    [0, 0],
+    [9, 0],
+    [9, 9],
+  ];
+  expect(readTown({ ...d, land: [[ring, [[1, 1]]], 7, [], [3]] }).doc.land as unknown).toEqual([
+    [ring],
+  ]);
 });
 
 test("bad files are refused, bad parts are dropped", () => {

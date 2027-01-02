@@ -109,12 +109,19 @@ export type TownDoc = {
   fills: Fill[];
   walks: Walk[];
   waters: Water[];
+  /**
+   * null for a town on dry land. Otherwise the town is open water, and these
+   * polygons ([outline, ...holes]) are the land drawn in it.
+   */
+  land: V2[][][] | null;
   objects: TownObject[];
   assets: Asset[];
   settings: TownSettings;
 };
 
 export const TERRAIN_STEP = 8;
+/** Height of the open water around drawn land. Land starts at 0. */
+export const SEA_LEVEL = -1;
 /** Height of the sidewalk above the asphalt. */
 export const CURB = 0.18;
 /** Headroom in tunnels. */
@@ -153,10 +160,14 @@ export const emptyTown = (name = "New town"): TownDoc => ({
   fills: [],
   walks: [],
   waters: [],
+  land: null,
   objects: [],
   assets: [],
   settings: { timeOfDay: 14, traffic: 12, driveSide: "right" },
 });
+
+/** An empty town that is all water, to draw land in. */
+export const waterTown = (name?: string): TownDoc => ({ ...emptyTown(name), land: [] });
 
 export const IDENTITY: Transform = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 };
 

@@ -1,0 +1,9 @@
+{
+  "id": "land",
+  "name": "Land",
+  "version": "1.0.0",
+  "description": "Draws land in a water town, or turns it back into water.",
+  "kind": "tool",
+  "order": 35,
+  "shortcut": "KeyL"
+}

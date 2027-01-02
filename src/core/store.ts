@@ -134,12 +134,14 @@ export type Ui = {
   underground: boolean;
   retro: boolean;
   shadows: boolean;
+  /** Whether an exported .glb has the water's surface. */
+  exportWater: boolean;
   toast: { text: string; id: number } | null;
   /** Live note next to the tool panel, such as a street's length and slope. */
   hint: string;
 };
 
-const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows"];
+const SAVED: (keyof Ui)[] = ["grid", "snap", "retro", "shadows", "exportWater"];
 const KEY = "town-builder:ui";
 
 const loadUi = (): Partial<Ui> => {
@@ -161,6 +163,7 @@ export const ui = new Store<Ui>({
   underground: false,
   retro: false,
   shadows: true,
+  exportWater: true,
   toast: null,
   hint: "",
   ...(typeof localStorage === "undefined" ? {} : loadUi()),

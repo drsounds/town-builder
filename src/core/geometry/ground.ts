@@ -97,6 +97,7 @@ export const landBox = (doc: TownDoc): Box => {
   };
   for (const n of Object.values(doc.nodes)) grow(n.x, n.z);
   for (const w of doc.waters) for (const [x, z] of w.points) grow(x, z);
+  for (const poly of doc.land ?? []) for (const [x, z] of poly[0]) grow(x, z);
   for (const k of Object.keys(doc.terrain)) {
     const [i, j] = k.split(",").map(Number);
     grow(i * TERRAIN_STEP, j * TERRAIN_STEP);

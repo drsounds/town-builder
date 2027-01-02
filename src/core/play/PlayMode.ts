@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { TownView } from "../engine/TownView";
 import { toGeometry } from "../engine/materials";
 import { CAR_COLORS, carMesh } from "../geometry/objects";
+import { dryPoint } from "../doc/landOps";
 import { Store, town, ui, type PlayMode as Mode } from "../store";
 import { Input, touchPad } from "./Input";
 import { Player } from "./Player";
@@ -68,7 +69,10 @@ export class PlaySession {
         carSpawn.ry,
       );
     else if (lane) own.place(lane.p[0], lane.p[1] + 0.1, lane.p[2], lane.yaw);
-    else own.place(focus.x, view.groundAt(focus.x, focus.z) + 0.3, focus.z, 0);
+    else {
+      const [x, z] = dryPoint(doc.land, [focus.x, focus.z]);
+      own.place(x, view.groundAt(x, z) + 0.3, z, 0);
+    }
     this.parked.add(own);
 
     const foot = closest("player");

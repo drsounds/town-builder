@@ -2,10 +2,15 @@ import type { Tool, ToolPointer } from "@/core/apps/types";
 import { sculpt } from "@/core/doc/terrainOps";
 import type { Engine } from "@/core/engine/Engine";
 import type { P3 } from "@/core/geometry/MeshBuilder";
-import { town, ui } from "@/core/store";
+import { inMulti } from "@/core/geometry/poly";
+import { toast, town, ui } from "@/core/store";
 import { elevateSettings } from "./settings";
 
 const STEP = 0.12;
+const RING = Array.from({ length: 12 }, (_, i) => [
+  Math.cos((i / 6) * Math.PI),
+  Math.sin((i / 6) * Math.PI),
+]);
 
 export class ElevateTool implements Tool {
   private at: ToolPointer | null = null;
@@ -35,6 +40,11 @@ export class ElevateTool implements Tool {
 
   hover = (p: ToolPointer) => this.ring(p);
   down(p: ToolPointer) {
+    const { land } = town.get();
+    const { radius } = elevateSettings.get();
+    const at = (x: number, z: number) => inMulti([p.point.x + x, p.point.z + z], land ?? []);
+    if (land && ![0, 0.5, 1].some((k) => RING.some(([x, z]) => at(x * radius * k, z * radius * k))))
+      return toast("Only water here. Draw land first.");
     this.at = p;
     this.level = this.height(p.point.x, p.point.z);
     this.wait = 0;

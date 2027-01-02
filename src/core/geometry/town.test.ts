@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { emptyTown, type TownDoc } from "../doc/types";
+import { emptyTown, SEA_LEVEL, waterTown, type TownDoc } from "../doc/types";
 import { addBridge, addRoad, removeEdge } from "../doc/roadOps";
 import { buildTown } from "./buildTown";
-import { area } from "./poly";
+import { brushArea, drawLand } from "../doc/landOps";
+import { area, clipToBox, subtract } from "./poly";
 
 const P = (x: number, z: number, y = 0, g = 0) => ({ x, z, y, g });
 const block = (doc: TownDoc, size = 60, y = 0) =>
@@ -149,6 +150,92 @@ describe("water", () => {
     d.fills.push({ id: "f", x: 30, z: 30, surface: "paving", lift: 2 });
     for (const part of buildTown(d).mesh.parts.values())
       expect(part.positions.every(Number.isFinite) && part.uvs.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("water towns", () => {
+  const island = (d: TownDoc, x = 0) =>
+    (d.land = drawLand(
+      d.land!,
+      brushArea(
+        [
+          [x - 40, 0],
+          [x + 40, 0],
+        ],
+        80,
+      ),
+      "land",
+    ));
+  const wet = (d: TownDoc, x: number, z: number) => {
+    const part = buildTown(d).mesh.parts.get("land");
+    for (let i = 0; part && i < part.positions.length; i += 9) {
+      const t = [0, 3, 6].map((k) => [part.positions[i + k], part.positions[i + k + 2]] as const);
+      const s = t.map(([ax, az], k) => {
+        const [bx, bz] = t[(k + 1) % 3];
+        return (bx - ax) * (z - az) - (bz - az) * (x - ax);
+      });
+      if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) return false;
+    }
+    return true;
+  };
+  test("an empty one is all water", () => {
+    const t = buildTown(waterTown());
+    expect(t.waters.length).toBe(1);
+    expect(t.waters[0].y).toBe(SEA_LEVEL);
+    expect(t.mesh.parts.has("land")).toBe(false);
+    expect(t.mesh.parts.has("bank")).toBe(false);
+  });
+  test("drawn land stands in it, and can be turned back into water", () => {
+    const d = waterTown();
+    island(d);
+    expect(wet(d, 0, 0)).toBe(false);
+    expect(wet(d, 0, 60)).toBe(true);
+    d.land = drawLand(d.land!, brushArea([[0, 0]], 20), "water");
+    expect(wet(d, 0, 0)).toBe(true);
+    expect(wet(d, 20, 0)).toBe(false);
+    // The lake is as high as the open water.
+    expect(buildTown(d).waters.map((w) => w.y)).toEqual([SEA_LEVEL, SEA_LEVEL]);
+  });
+  test("pieces that touch grow together", () => {
+    const d = waterTown();
+    island(d);
+    island(d, 300);
+    expect(d.land!.length).toBe(2);
+    island(d, 150);
+    expect(d.land!.length).toBe(1);
+  });
+  test("a street between two islands is a bridge", () => {
+    const d = waterTown();
+    island(d);
+    island(d, 300);
+    addRoad(d, [P(0, 0), P(300, 0)], "street");
+    expect(buildTown(d).mesh.parts.has("concrete")).toBe(true);
+  });
+  test("clipping to a box leaves the same cut", () => {
+    const [poly] = drawLand(
+      brushArea(
+        [
+          [0, 0],
+          [90, 40],
+        ],
+        60,
+      ),
+      brushArea([[30, 15]], 20),
+      "water",
+    );
+    for (let x = -60; x < 140; x += 17) {
+      const tri: [number, number][] = [
+        [x, -20],
+        [x + 16, 5],
+        [x, 30],
+      ];
+      const size = (m: ReturnType<typeof subtract>) => m.flat().reduce((s, r) => s + area(r), 0);
+      const near = clipToBox(poly, { x0: x, z0: -20, x1: x + 16, z1: 30 });
+      expect(size(subtract([[tri]], near ? [near] : []))).toBeCloseTo(
+        size(subtract([[tri]], [poly])),
+        0,
+      );
+    }
   });
 });
 

@@ -3,6 +3,7 @@ import {
   GROUND_TOLERANCE,
   PORTAL_DEPTH,
   ROAD_TYPES,
+  SEA_LEVEL,
   TUNNEL_H,
   type TownDoc,
   type V2,
@@ -10,6 +11,7 @@ import {
 import {
   buildRegions,
   HeightField,
+  landBox,
   makeTri,
   triangulate,
   triHeight,
@@ -33,6 +35,7 @@ import {
   boxesTouch,
   boxOf,
   clamp,
+  clipToBox,
   dist,
   inMulti,
   inRing,
@@ -561,15 +564,39 @@ class TownMesher {
 
   // ---------- ground and water ----------
 
+  /** The open water of a town that isn't on dry land. */
+  private openWater(): MultiPoly {
+    if (!this.doc.land) return [];
+    const { x0, z0, x1, z1 } = landBox(this.doc);
+    const all: Ring = [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ];
+    return subtract([[all]], this.doc.land);
+  }
+
   private findWater() {
+    const sea = this.openWater();
     const drawn: { poly: MultiPoly; drop: number }[] = this.doc.waters
       .filter((w) => w.points.length >= (w.kind === "area" ? 3 : 2))
       .map((w) => ({
         poly: w.kind === "area" ? union([[w.points]]) : strokePolygons(w.points, w.width),
         drop: w.drop,
       }));
-    for (const piece of union(drawn.flatMap((d) => d.poly))) {
+    for (const piece of union([...sea, ...drawn.flatMap((d) => d.poly)])) {
       const ring = piece[0];
+      if (sea.length && intersect(sea, [piece]).length) {
+        // Rivers that reach the open water are part of it.
+        this.waters.push({
+          poly: [piece],
+          box: boxOf(ring),
+          y: SEA_LEVEL,
+          bed: SEA_LEVEL - WATER_DEPTH,
+        });
+        continue;
+      }
       const bank = ring
         .map((p) => this.ground.at(...p) ?? this.surface.at(...p))
         .filter((h) => h !== null);
@@ -583,7 +610,9 @@ class TownMesher {
     for (const r of this.regions)
       if (r.surface === "water" && r.loop) {
         const y = Math.min(...r.loop.points.map((q) => q.y)) + Math.min(0, r.lift) - 0.7;
-        this.waters.push({ poly: r.poly, box: boxOf(r.loop.ring), y, bed: y - WATER_DEPTH });
+        const poly = subtract(r.poly, sea);
+        if (poly.length)
+          this.waters.push({ poly, box: boxOf(r.loop.ring), y, bed: y - WATER_DEPTH });
       }
   }
 
@@ -595,7 +624,10 @@ class TownMesher {
     for (const r of this.regions) {
       if (r.surface !== "water")
         for (const t of r.tris) {
-          const cut = holes.filter((h) => boxesTouch(h.box, t.box)).map((h) => h.poly);
+          const cut = holes
+            .filter((h) => boxesTouch(h.box, t.box))
+            .map((h) => clipToBox(h.poly, t.box))
+            .filter((h) => h !== null);
           this.drape(r.surface, t, cut.length ? subtract([[[t.a, t.b, t.c]]], cut) : null, r.lift);
         }
       if (r.surface !== "water" && Math.abs(r.lift) > 0.02 && r.loop) {
@@ -645,9 +677,14 @@ class TownMesher {
   }
 
   private banks(ring: Ring, w: WaterBody, poly: Ring[], _mid: V2) {
+    const edge = landBox(this.doc);
+    // Open water runs on past the edge of the map.
+    const offMap = (a: V2, b: V2) =>
+      (a[0] === b[0] && (a[0] === edge.x0 || a[0] === edge.x1)) ||
+      (a[1] === b[1] && (a[1] === edge.z0 || a[1] === edge.z1));
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length];
-      if (dist(a, b) < 0.02) return;
+      if (dist(a, b) < 0.02 || (this.doc.land && offMap(a, b))) return;
       const n = perp(norm(sub(b, a)));
       const probe = add(lerp2(a, b, 0.5), n, 0.05);
       const into: V2 = inMulti(probe, [poly]) ? n : [-n[0], -n[1]];
@@ -682,8 +719,9 @@ class TownMesher {
           if (!boxesTouch(t.box, box)) continue;
           const here = intersect([[[t.a, t.b, t.c]]], poly);
           if (!here.length) continue;
-          const over = r.surface === "water" ? here : intersect(here, wet);
-          const dry = r.surface === "water" ? [] : subtract(here, wet);
+          const near = wet.map((w) => clipToBox(w, t.box)).filter((w) => w !== null);
+          const over = r.surface === "water" ? here : intersect(here, near);
+          const dry = r.surface === "water" ? [] : subtract(here, near);
           this.drape(key, t, dry, r.lift + 0.05);
           if (!over.length) continue;
           // Over water the same path becomes a plank bridge.
