@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Draws rivers, ponds and basins.",
   "kind": "tool",
+  "action": "Draw water",
   "order": 40,
   "shortcut": "Digit4"
 }

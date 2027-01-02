@@ -188,6 +188,9 @@ export class BuildingTool implements Tool {
   private get now(): Tool {
     return buildingSettings.get().outline === "rect" ? this.rect : this.outline;
   }
+  get busy() {
+    return this.outline.busy;
+  }
   reset = () => {
     this.rect.cancel();
     this.outline.reset();

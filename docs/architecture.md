@@ -18,11 +18,15 @@ src/
 
 Every tool, test mode and panel is an app, as in soarfulness. To add one, make `src/apps/<id>/` with:
 
-- `manifest.json`: id (the folder's name), name, description, kind (`tool`, `mode` or `panel`), order and shortcut.
+- `manifest.json`: id (the folder's name), name, description, kind (`tool`, `mode` or `panel`), `action` for a tool (the text on the button that arms it), order and shortcut.
 - `app.ts`: `export default defineApp({ manifest, icon, createTool, Panel })`.
 - the tool and panel, one per file.
 
 The catalog finds it by itself, and `registry.test.ts` checks the manifests.
+
+## Pointers
+
+`Engine` gives a drag to the camera unless the tool is armed (`isDrawing` in `store.ts`): by the button for one drawing (`once`) or until turned off (`keep`), or by holding Shift. A drawing counts as done when the town has changed and the tool isn't `busy`. Tools only see the pointer while armed, except for `tap`.
 
 ## The town
 

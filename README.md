@@ -27,6 +27,18 @@ Everything snaps to the corners and edges of streets, blocks and buildings.
 
 **Testing the town:** Walk, Drive (with AI traffic, and you can get in and out of any car) and Fly (no collisions).
 
+## Controls
+
+Dragging with one finger or the left mouse button always moves the view, whichever tool is picked.
+
+- **Use a tool:** press the button above the toolbar (such as “Draw street”) or F, then draw. After one drawing, dragging moves the view again.
+- **Several in a row:** hold Shift, or press “Keep on” on a phone.
+- **Stop:** press the button again, or Escape.
+- **Turn and zoom:** two or three fingers, or the right mouse button and the wheel.
+- **Straight angles:** hold Alt while drawing lines, for steps of 15 degrees.
+
+With Select, a tap picks things without pressing anything first.
+
 ## Files
 
 - **Autosave:** the town is kept in the browser's IndexedDB as you work.

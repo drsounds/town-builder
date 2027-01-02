@@ -28,6 +28,8 @@ export type AppManifest = {
   version: string;
   description: string;
   kind: AppKind;
+  /** For a tool: what the button that starts it says, such as "Draw street". */
+  action?: string;
   /** Place in the toolbar, low first. */
   order: number;
   /** Key that selects it, as KeyboardEvent.code. */
@@ -53,6 +55,12 @@ export interface Tool {
   down?(p: ToolPointer): void | "pan";
   move?(p: ToolPointer): void;
   up?(p: ToolPointer): void;
+  /** A tap while the tool isn't armed. Without this, the tap explains how to arm it. */
+  tap?(p: ToolPointer): void;
+  /** A drawing of several taps is under way. */
+  readonly busy?: boolean;
+  /** Drops the unfinished drawing. */
+  reset?(): void;
   /** Mouse moves without a button. */
   hover?(p: ToolPointer): void;
   /** The gesture turned into something else (a pinch): undo what it started. */

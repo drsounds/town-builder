@@ -3,7 +3,7 @@ import { TransformControls } from "three/examples/jsm/controls/TransformControls
 import type { AppRegistry } from "../apps/registry";
 import type { Tool, ToolPointer } from "../apps/types";
 import { PlaySession } from "../play/PlayMode";
-import { town, ui, type PlayMode, type Selection } from "../store";
+import { isDrawing, toast, town, ui, type PlayMode, type Selection } from "../store";
 import type { TownDoc, V2 } from "../doc/types";
 import { CameraRig } from "./CameraRig";
 import { Overlay } from "./Overlay";
@@ -34,8 +34,12 @@ export class Engine {
     kind: "tool" | "orbit" | "pan" | "look";
     x: number;
     y: number;
+    /** Still a tap on the view, not a drag. */
+    tap?: boolean;
   } | null = null;
   private space = false;
+  /** The town before the drawing under way. */
+  private before: TownDoc | null = null;
   private stop = false;
   private last = 0;
   private readonly unsubscribe: (() => void)[] = [];
@@ -45,7 +49,7 @@ export class Engine {
 
   constructor(
     readonly container: HTMLElement,
-    registry: AppRegistry,
+    private readonly registry: AppRegistry,
   ) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -53,7 +57,8 @@ export class Engine {
     });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.domElement.className = "block h-full w-full touch-none";
+    this.renderer.domElement.className =
+      "block h-full w-full cursor-grab touch-none active:cursor-grabbing";
     container.appendChild(this.renderer.domElement);
     this.scene.add(this.view.root, this.overlay.root);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -83,7 +88,14 @@ export class Engine {
     on(window, "keydown", this.key);
     on(window, "keyup", (e) => {
       if (e.code === "Space") this.space = false;
+      if (e.key === "Shift") this.unshift();
     });
+    const release = () => {
+      this.space = false;
+      this.unshift();
+    };
+    window.addEventListener("blur", release);
+    this.unsubscribe.push(() => window.removeEventListener("blur", release));
     this.unsubscribe.push(town.subscribe(this.sync), ui.subscribe(this.sync));
     this.fit();
     this.sync();
@@ -94,6 +106,7 @@ export class Engine {
 
   private state = {
     tool: "",
+    drawing: false,
     mode: "build" as PlayMode,
     underground: false,
     retro: false,
@@ -135,7 +148,9 @@ export class Engine {
     if (now.mode !== s.mode) {
       const was = s.mode;
       s.mode = now.mode;
+      this.before = null;
       this.switchMode(was, now.mode);
+      ui.patch({ armed: "off", shift: false });
     }
     if (now.tool !== s.tool) {
       // Leaving a tool may change the state again, so the switch is noted first.
@@ -145,11 +160,43 @@ export class Engine {
       left?.deactivate?.();
       this.active = this.tools.get(now.tool) ?? null;
       this.overlay.clear();
-      ui.patch({ hint: "" });
+      this.before = null;
+      ui.patch({ hint: "", armed: "off" });
       this.active?.activate?.();
+    }
+    const drawing = isDrawing(ui.get()) && ui.get().mode === "build";
+    if (drawing !== s.drawing) {
+      s.drawing = drawing;
+      this.renderer.domElement.style.cursor = drawing ? "crosshair" : "";
+      if (!drawing && this.drag?.kind !== "tool") this.rest();
     }
     this.active?.refresh?.();
   };
+
+  private unshift() {
+    const { shift, armed } = ui.get();
+    if (!shift) return;
+    // A drawing of several taps that is halfway may still be finished.
+    ui.patch({ shift: false, armed: this.active?.busy && armed === "off" ? "once" : armed });
+  }
+
+  /** Clears what the tool was showing once drags move the view again. */
+  private rest() {
+    this.active?.reset?.();
+    this.overlay.clear();
+    ui.patch({ hint: "" });
+    // Select shows what is picked again.
+    this.active?.refresh?.();
+  }
+
+  /** When a drawing has changed the town and is complete, a tool armed for one rests again. */
+  private settle() {
+    if (!this.before || this.drag?.kind === "tool" || this.active?.busy) return;
+    const changed = this.before !== town.get();
+    this.before = null;
+    if (changed && ui.get().armed === "once") ui.patch({ armed: "off" });
+    if (!isDrawing(ui.get())) this.rest();
+  }
 
   private switchMode(was: PlayMode, mode: PlayMode) {
     if (mode === "build") {
@@ -230,6 +277,7 @@ export class Engine {
       this.sky.follow(this.camera, this.play.focus, 90);
     } else {
       if (this.active?.tick) this.active.tick(dt);
+      this.settle();
       this.rig.update(dt);
       this.sky.follow(this.camera, this.rig.target, this.rig.distance);
       this.overlay.update(this.camera, this.container.clientHeight);
@@ -323,9 +371,14 @@ export class Engine {
       return;
     }
     if (this.fingers.size > 1) return;
-    const kind = e.button === 2 ? "orbit" : e.button === 1 || this.space ? "pan" : "tool";
-    this.drag = { id: e.pointerId, kind, x: e.clientX, y: e.clientY };
-    if (kind === "tool" && this.active?.down?.(this.pointer(e)) === "pan") this.drag.kind = "pan";
+    this.settle();
+    const draws = e.button === 0 && !this.space && isDrawing(ui.get());
+    const kind = e.button === 2 ? "orbit" : draws ? "tool" : "pan";
+    const tap = e.button === 0 && !draws && !this.space;
+    this.drag = { id: e.pointerId, kind, x: e.clientX, y: e.clientY, tap };
+    if (!draws) return;
+    this.before ??= town.get();
+    if (this.active?.down?.(this.pointer(e)) === "pan") this.drag.kind = "pan";
   };
 
   private move = (e: PointerEvent) => {
@@ -343,10 +396,13 @@ export class Engine {
     if (this.gizmo.dragging) return;
     if (this.fingers.size >= 2) return this.pinch(dx, dy);
     if (!this.drag) {
-      if (e.pointerType === "mouse") this.active?.hover?.(this.pointer(e));
+      if (e.pointerType === "mouse" && isDrawing(ui.get())) this.active?.hover?.(this.pointer(e));
       return;
     }
     if (this.drag.id !== e.pointerId) return;
+    const { x, y } = this.drag;
+    if (Math.hypot(e.clientX - x, e.clientY - y) > (e.pointerType === "mouse" ? 5 : 12))
+      this.drag.tap = false;
     if (this.drag.kind === "orbit") this.rig.orbit(dx, dy);
     else if (this.drag.kind === "pan") this.rig.pan(dx, dy, this.container.clientHeight);
     else this.active?.move?.(this.pointer(e));
@@ -378,10 +434,18 @@ export class Engine {
     this.fingers.delete(e.pointerId);
     this.gesture = null;
     if (this.drag?.id !== e.pointerId) return;
-    const { kind } = this.drag;
+    const { kind, tap } = this.drag;
     this.drag = null;
     if (kind === "tool") this.active?.up?.(this.pointer(e));
+    else if (tap && !this.play) this.tapped(e);
   };
+
+  /** A tap while drags move the view. */
+  private tapped(e: PointerEvent) {
+    if (this.active?.tap) return this.active.tap(this.pointer(e));
+    const action = this.registry.get(ui.get().tool)?.manifest.action;
+    if (action) toast(`Press “${action}” first.`);
+  }
 
   private cancel = (e: PointerEvent) => {
     this.fingers.delete(e.pointerId);
@@ -405,6 +469,12 @@ export class Engine {
     if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
     if (e.code === "Escape" && this.play) return ui.patch({ mode: "build" });
     if (this.play) return;
+    if (e.key === "Shift") {
+      ui.patch({ shift: true });
+      return;
+    }
+    // Alone, Alt would open the browser's menu. Here it straightens lines.
+    if (e.key === "Alt" && isDrawing(ui.get())) return e.preventDefault();
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.code === "KeyZ") {
       e.preventDefault();
@@ -417,6 +487,9 @@ export class Engine {
       e.preventDefault();
       this.space = true;
     } else if (this.active?.key?.(e)) e.preventDefault();
+    else if (e.code === "KeyF" && !mod && !e.repeat)
+      ui.patch({ armed: ui.get().armed === "off" ? "once" : "off" });
+    else if (e.code === "Escape" && ui.get().armed !== "off") ui.patch({ armed: "off" });
     else if (!mod) {
       const step = 30;
       const h = this.container.clientHeight;

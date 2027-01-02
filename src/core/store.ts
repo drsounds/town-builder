@@ -122,8 +122,15 @@ export type Selection =
 
 export type PlayMode = "build" | "walk" | "drive" | "fly";
 
+/** Whether a drag uses the tool: for one drawing, until turned off, or not at all. */
+export type Armed = "off" | "once" | "keep";
+
 export type Ui = {
   tool: string;
+  /** Off by default: a drag moves the view, whatever tool is picked. */
+  armed: Armed;
+  /** Shift is down, which arms the tool for as long as it is held. */
+  shift: boolean;
   mode: PlayMode;
   selection: Selection;
   panel: "town" | "view" | null;
@@ -154,6 +161,8 @@ const loadUi = (): Partial<Ui> => {
 
 export const ui = new Store<Ui>({
   tool: "street",
+  armed: "off",
+  shift: false,
   mode: "build",
   selection: null,
   panel: null,
@@ -177,6 +186,9 @@ ui.subscribe(() => {
     // Private windows may refuse storage; the settings just aren't remembered.
   }
 });
+
+/** Whether a drag goes to the tool instead of the view. */
+export const isDrawing = (u: Ui) => u.armed !== "off" || u.shift;
 
 let toastId = 0;
 export const toast = (text: string) => ui.patch({ toast: { text, id: ++toastId } });

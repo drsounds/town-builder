@@ -5,6 +5,7 @@ import type { Engine } from "@/core/engine/Engine";
 import { town, ui, useStore, type PlayMode } from "@/core/store";
 import { saveState } from "@/lib/storage";
 import { GlassPanel, HudIconButton } from "./HudControls";
+import { DrawButton } from "./DrawButton";
 import { Inspector } from "./Inspector";
 
 const SAVE_TEXT = { saved: "Saved", saving: "Saving…", off: "Not saved" };
@@ -134,6 +135,7 @@ export const BuildHud = ({ engine }: { engine: Engine }) => {
             ) : null}
           </div>
         )}
+        <DrawButton />
         <nav aria-label="Tools" className="flex items-end gap-1 md:justify-center">
           <button
             type="button"

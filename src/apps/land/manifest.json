@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Draws land in a water town, or turns it back into water.",
   "kind": "tool",
+  "action": "Draw land",
   "order": 35,
   "shortcut": "KeyL"
 }
