@@ -7,9 +7,12 @@ export const fillSettings = new Store<{
   surface: Surface;
   lift: number;
   mix: Mix;
+  /** Meters between the sidewalk and the buildings. */
+  yard: number;
 }>({
   what: "surface",
   surface: "grass",
   lift: 0,
   mix: "old-town",
+  yard: 0,
 });

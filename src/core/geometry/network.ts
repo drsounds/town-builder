@@ -74,7 +74,8 @@ export type Strip = {
   length: number;
 };
 
-export type LoopPoint = { p: V2; y: number };
+/** `along` is true where the border follows a street to the next point, not a corner or a dead end. */
+export type LoopPoint = { p: V2; y: number; along?: boolean };
 export type Loop = {
   points: LoopPoint[];
   ring: Ring;
@@ -262,7 +263,7 @@ const traceLoops = (junctions: Map<string, Junction>, strips: Map<string, Strip>
         const strip = strips.get(arm.edge.id)!;
         const far = arm.start ? strip.to : strip.from;
         centres.push(nodePos(arm.node));
-        points.push({ p: arm.lo, y: arm.node.y + borderLift(arm) });
+        points.push({ p: arm.lo, y: arm.node.y + borderLift(arm), along: true });
         points.push({ p: far.ro, y: far.node.y + borderLift(far) });
         const j = junctions.get(far.node.id)!;
         const n = j.arms.length;

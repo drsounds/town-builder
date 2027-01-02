@@ -1,17 +1,7 @@
 import type { Region } from "../geometry/ground";
-import {
-  area,
-  dist,
-  inMulti,
-  intersect,
-  norm,
-  perp,
-  project,
-  sub,
-  subtract,
-  type Ring,
-} from "../geometry/poly";
+import { area, dist, inMulti, intersect, project, subtract, type Ring } from "../geometry/poly";
 import { edgeLevel, nodePos } from "../geometry/network";
+import { sidewalkLines, STREET_GAP } from "../geometry/sidewalks";
 import { rectFootprint } from "../geometry/buildings";
 import { yawOf } from "../engine/Snapper";
 import {
@@ -146,7 +136,6 @@ export const MIXES: Record<
     width: [number, number];
     depth: [number, number];
     gap: [number, number];
-    setback: number;
   }
 > = {
   downtown: {
@@ -155,7 +144,6 @@ export const MIXES: Record<
     width: [14, 24],
     depth: [13, 18],
     gap: [0, 3],
-    setback: 0.6,
   },
   "old-town": {
     label: "Old town",
@@ -163,7 +151,6 @@ export const MIXES: Record<
     width: [10, 17],
     depth: [10, 13],
     gap: [0, 0],
-    setback: 0.4,
   },
   houses: {
     label: "Houses",
@@ -171,7 +158,6 @@ export const MIXES: Record<
     width: [8, 12],
     depth: [8, 10],
     gap: [5, 10],
-    setback: 5,
   },
   industry: {
     label: "Industry",
@@ -179,7 +165,6 @@ export const MIXES: Record<
     width: [18, 32],
     depth: [15, 22],
     gap: [4, 9],
-    setback: 3,
   },
   cyberpunk: {
     label: "Cyberpunk",
@@ -187,7 +172,6 @@ export const MIXES: Record<
     width: [13, 22],
     depth: [12, 17],
     gap: [0, 2],
-    setback: 1.6,
   },
   future: {
     label: "Space age",
@@ -195,7 +179,6 @@ export const MIXES: Record<
     width: [14, 20],
     depth: [14, 18],
     gap: [3, 8],
-    setback: 3,
   },
 };
 
@@ -222,14 +205,15 @@ export const autoBuild = (
   region: Region,
   mix: Mix,
   rnd: () => number = Math.random,
+  /** Meters from the sidewalk to the front walls, the same for every building. */
+  yard = 0,
 ): number => {
   if (!region.loop) return 0;
   const spec = MIXES[mix];
-  const ring = region.loop.ring;
-  const sides = ring
-    .map((p, i) => [p, ring[(i + 1) % ring.length]] as const)
-    .filter(([a, b]) => dist(a, b) > spec.width[0])
-    .sort((s, t) => dist(...t) - dist(...s));
+  const front = STREET_GAP + yard;
+  const sides = sidewalkLines([region.loop])
+    .filter((l) => l.length > spec.width[0])
+    .sort((s, t) => t.length - s.length);
   const placed = doc.objects
     .filter((o): o is Building => o.type === "building")
     .map(footprintWorld);
@@ -258,18 +242,16 @@ export const autoBuild = (
         ? intersect([[r]], [[w.points]]).length > 0
         : w.points.some((p, i) => i > 0 && crosses(r, w.points[i - 1], p, w.width / 2 + 1)),
     );
-  for (const [a, b] of sides) {
-    const dir = norm(sub(b, a));
-    const into = perp(dir);
-    const length = dist(a, b);
-    for (let s = spec.setback + 0.3; s < length - spec.width[0];) {
-      const w = Math.min(between(spec.width, rnd), length - s - spec.setback);
+  for (const { a, dir, into, length } of sides) {
+    // At a corner the side wall stands as far from its street as the front does.
+    for (let s = front; s < length - front - spec.width[0];) {
+      const w = Math.min(between(spec.width, rnd), length - s - front);
       let ok = false;
       for (const depth of [between(spec.depth, rnd), spec.depth[0] * 0.8]) {
         const look = randomLook(pick(spec.styles, rnd), rnd);
         const at: V2 = [
-          a[0] + dir[0] * (s + w / 2) + into[0] * (spec.setback + depth / 2),
-          a[1] + dir[1] * (s + w / 2) + into[1] * (spec.setback + depth / 2),
+          a[0] + dir[0] * (s + w / 2) + into[0] * (front + depth / 2),
+          a[1] + dir[1] * (s + w / 2) + into[1] * (front + depth / 2),
         ];
         const o: NewObject = {
           ...IDENTITY,

@@ -1,4 +1,4 @@
-import { Copy, DoorOpen, Plus, Scissors, Trash2, X } from "lucide-react";
+import { AlignEndHorizontal, Copy, DoorOpen, Plus, Scissors, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { PartFields, partTitle } from "@/apps/inside-select/PartFields";
 import { BuildingFields } from "@/apps/building/BuildingFields";
@@ -6,6 +6,7 @@ import { JettyFields } from "@/apps/jetty/JettyFields";
 import { SHAPE_COLORS } from "@/apps/nodes/NodesPanel";
 import { duplicate } from "@/apps/select/SelectTool";
 import { gizmoMode } from "@/apps/select/settings";
+import { alignBuilding } from "@/core/doc/alignOps";
 import { randomLook } from "@/core/doc/objectOps";
 import { normalizeRoads, splitEdge } from "@/core/doc/roadOps";
 import { setNodeHeight } from "@/core/doc/terrainOps";
@@ -18,6 +19,7 @@ import {
   type TownObject,
 } from "@/core/doc/types";
 import { removeSelection } from "@/core/engine/remove";
+import { townSidewalks } from "@/core/geometry/sidewalks";
 import { SCENERY, SHAPES } from "@/core/geometry/objects";
 import { storeysOf } from "@/core/geometry/buildings";
 import { findPart } from "@/core/doc/insideOps";
@@ -139,7 +141,7 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
   return (
     <>
       {o.type === "building" && (
-        <div className="pt-1 pb-2">
+        <div className="flex flex-col gap-2 pt-1 pb-2">
           <Button
             icon={DoorOpen}
             onClick={() =>
@@ -149,6 +151,18 @@ const ObjectFields = ({ o }: { o: TownObject }) => {
             }
           >
             Model inside
+          </Button>
+          <Button
+            icon={AlignEndHorizontal}
+            onClick={() => {
+              const { objects } = town.get();
+              const lines = townSidewalks(town.get());
+              const spot = alignBuilding(o, lines, { reach: 25, others: objects });
+              if (spot) set(spot);
+              else toast("There is no street near this building.");
+            }}
+          >
+            Align with sidewalk
           </Button>
         </div>
       )}

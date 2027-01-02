@@ -48,11 +48,11 @@ export class FillTool implements Tool {
     if (Math.hypot(p.screen[0] - this.start[0], p.screen[1] - this.start[1]) > 12) return;
     const r = this.regionAt(p);
     if (!r?.loop) return toast("Tap the inside of a block closed in by streets.");
-    const { what, surface, lift, mix } = fillSettings.get();
+    const { what, surface, lift, mix, yard } = fillSettings.get();
     const { centres } = r.loop;
     if (what === "buildings") {
       let count = 0;
-      town.edit((d) => void (count = autoBuild(d, r, mix)));
+      town.edit((d) => void (count = autoBuild(d, r, mix, Math.random, yard)));
       return toast(count ? `${count} buildings added` : "No room for more buildings here.");
     }
     town.edit((d) => {
