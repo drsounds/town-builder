@@ -85,11 +85,6 @@ export class SelectTool implements Tool {
     });
   }
 
-  /** Picking needs no arming, only moving does. */
-  tap(p: ToolPointer) {
-    ui.patch({ selection: pickAt(this.engine, p) });
-  }
-
   down(p: ToolPointer): void | "pan" {
     const s = pickAt(this.engine, p);
     const now = ui.get().selection;

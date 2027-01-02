@@ -26,7 +26,7 @@ The catalog finds it by itself, and `registry.test.ts` checks the manifests.
 
 ## Pointers
 
-`Engine` gives a drag to the camera unless the tool is armed (`isDrawing` in `store.ts`): by the button for one drawing (`once`) or until turned off (`keep`), or by holding Shift. A drawing counts as done when the town has changed and the tool isn't `busy`. Tools only see the pointer while armed, except for `tap`.
+`Engine` gives a drag to the camera unless the tool is armed (`isDrawing` in `store.ts`): by the button for one drawing (`once`) or until turned off (`keep`), or by holding Shift. A drawing counts as done when the town has changed and the tool isn't `busy`. Tools only see the pointer while armed. Otherwise a tap picks what is under it and switches to Select.
 
 ## The town
 
