@@ -141,7 +141,7 @@ const bake = (b: Building, level: number): FloorLight => {
         const d2 = dx * dx + dz * dz;
         if (d2 > 400) continue;
         // Right at a window or a sign, its light comes from everywhere.
-        const turn = dir ? (dx * dir[0] + dz * dir[1] + 0.25) / (Math.sqrt(d2) + 0.25) : 1;
+        const turn = dir ? (dx * dir[0] + dz * dir[1] + 0.8) / (Math.sqrt(d2) + 0.8) : 1;
         const v = turn / (1 + d2 * soft);
         if (v < 0.002 || crosses(segs, p[0], p[1], x, z)) continue;
         for (let c = 0; c < 4; c++) direct[i * 4 + c] += rgba[c] * v;
